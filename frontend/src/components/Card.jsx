@@ -60,7 +60,11 @@ const Card = ({
   onEditingChange = () => { },
   onDeleteAttachment = () => { },
   onDeleteEvidenceUrl = () => { },
-  userVotes = {}
+  userVotes = {},
+  isExpanded = false,
+  onToggleReplies = () => { },
+  onTagClick = null,
+  isSearchMatch = false
 }) => {
   // Local state to track if the Copy button was clicked (separate from uniqueId copy)
   const [textCopied, setTextCopied] = React.useState(false);
@@ -281,7 +285,7 @@ const Card = ({
       data-uniqueid={node.uniqueId}
       data-timestamp={node.timestamp}
       data-testid={`card-${node.id}`}
-      className={node.side === 'left' ? 'left-card' : 'right-card'}
+      className={`${node.side === 'left' ? 'left-card' : 'right-card'}${isSearchMatch ? ' search-highlight-card' : ''}`}
       style={{ marginLeft: depth > 0 ? depth * 10 : 0 }} // Indent nested replies slightly
     >
       {/* Metadata section - shows author, timestamp, uniqueId, and tag */}
@@ -309,6 +313,8 @@ const Card = ({
                   key={idx}
                   data-testid={`card-tag-${node.id}-${idx}`}
                   className="tag"
+                  onClick={() => onTagClick && onTagClick(tag.trim())}
+                  title={onTagClick ? `Search debates tagged "${tag.trim()}"` : undefined}
                   style={{
                     display: 'inline-block',
                     padding: '2px 6px',
@@ -316,10 +322,11 @@ const Card = ({
                     color: '#3730a3',
                     borderRadius: '4px',
                     fontSize: '11px',
-                    fontWeight: '500'
+                    fontWeight: '500',
+                    cursor: onTagClick ? 'pointer' : 'default'
                   }}
                 >
-                  {tag.trim()}
+                  #{tag.trim()}
                 </span>
               )
             ))}
@@ -612,6 +619,28 @@ const Card = ({
         <button className="btn" data-testid={`card-reply-button-${node.id}`} onClick={() => toggleForm(node.id)}>
           Reply this {node.side === 'left' ? leftLabel : rightLabel} question
         </button>
+
+        {/* Toggle Replies button (n replies / n replies (hide)) */}
+        {node.replies && node.replies.length > 0 && (
+          <button
+            className={`btn toggle-replies-btn ${isExpanded ? 'open' : ''}`}
+            data-testid={`card-toggle-replies-${node.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleReplies && onToggleReplies(node.id, isExpanded);
+            }}
+            style={{
+              backgroundColor: isExpanded ? '#2563eb' : '#eff6ff',
+              color: isExpanded ? '#ffffff' : '#1d4ed8',
+              borderColor: isExpanded ? '#2563eb' : '#bfdbfe',
+              fontWeight: '600'
+            }}
+          >
+            {isExpanded
+              ? `▾ ${node.replies.length} ${node.replies.length === 1 ? 'reply' : 'replies'} (hide)`
+              : `💬 ${node.replies.length} ${node.replies.length === 1 ? 'reply' : 'replies'}`}
+          </button>
+        )}
 
         {/* Report button - saves report to localStorage for admin review */}
         <button className="btn report" data-testid={`card-report-button-${node.id}`} onClick={() => {
