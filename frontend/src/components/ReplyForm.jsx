@@ -88,6 +88,7 @@ const ReplyForm = ({
     >
       {/* Main text input for reply content */}
       <RichTextInput
+        id={`reply-textarea-${id}`}
         data-testid={`reply-textarea-${id}`}
         placeholder="Reply..."
         value={value}

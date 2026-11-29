@@ -578,15 +578,17 @@ const App = ({ topic, timestamp }) => {
     setTimeout(() => {
       const form = document.getElementById(`replyform-${id}`);
       if (form) {
-        const ta = form.querySelector('textarea');
-        if (ta) {
-          ta.focus();
-          // Move cursor to end of existing text
-          const val = ta.value || '';
-          try {
-            ta.setSelectionRange(val.length, val.length);
-          } catch (err) {
-            console.error(err);
+        const editor = form.querySelector('[contenteditable="true"]');
+        if (editor) {
+          editor.focus();
+          // Move the caret to the end of any existing draft text.
+          const selection = window.getSelection();
+          if (selection) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            range.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(range);
           }
         }
       }
