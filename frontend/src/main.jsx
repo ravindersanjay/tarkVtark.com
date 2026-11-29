@@ -235,9 +235,9 @@ function MainRouter() {
       // Scroll smoothly to the element
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-      // Temporarily highlight the element
+      // Temporarily highlight the element for 10 seconds
       el.classList.add('highlight-reply');
-      setTimeout(() => el.classList.remove('highlight-reply'), 1800);
+      setTimeout(() => el.classList.remove('highlight-reply'), 10000);
     } else {
       toast.error('Unique ID not found on this page.');
     }

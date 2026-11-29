@@ -244,3 +244,103 @@ export const cleanRichText = (html = '') => {
   
   return cleaned;
 };
+
+/**
+ * Safely extract plain text from an HTML string
+ * Strips all HTML tags and returns trimmed plain text
+ */
+export const extractPlainText = (html = '') => {
+  if (!html || typeof html !== 'string') return '';
+  if (typeof document !== 'undefined') {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    return (temp.textContent || temp.innerText || '').trim();
+  }
+  return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+};
+
+/**
+ * Check if a question or any of its nested replies matches a keyword or tag
+ * @param {object} question - Question object with nested replies
+ * @param {string} filterTerm - Search keyword or tag
+ * @returns {object} { matches, questionMatch, matchingReplyIds, replyMatchCount }
+ */
+export const searchDebateThread = (question, filterTerm) => {
+  if (!filterTerm || !filterTerm.trim()) {
+    return { matches: true, questionMatch: false, matchingReplyIds: new Set(), replyMatchCount: 0 };
+  }
+
+  const term = filterTerm.trim().toLowerCase();
+  const matchingReplyIds = new Set();
+
+  // Check question text, tags, author, and uniqueId
+  const qText = extractPlainText(question.text || '').toLowerCase();
+  const qTags = (question.tag || '').toLowerCase().split(',').map(t => t.trim());
+  const qAuthor = (question.author || '').toLowerCase();
+  const qUniqueId = (question.uniqueId || '').toLowerCase();
+
+  const questionMatch =
+    qText.includes(term) ||
+    qTags.some(t => t.includes(term)) ||
+    qAuthor.includes(term) ||
+    qUniqueId.includes(term);
+
+  // Recursively inspect all replies
+  const checkReplies = (replies) => {
+    if (!Array.isArray(replies)) return;
+    for (const r of replies) {
+      const rText = extractPlainText(r.text || '').toLowerCase();
+      const rAuthor = (r.author || '').toLowerCase();
+      const rUniqueId = (r.uniqueId || '').toLowerCase();
+
+      if (rText.includes(term) || rAuthor.includes(term) || rUniqueId.includes(term)) {
+        matchingReplyIds.add(r.id);
+      }
+      if (Array.isArray(r.replies) && r.replies.length > 0) {
+        checkReplies(r.replies);
+      }
+    }
+  };
+
+  checkReplies(question.replies);
+
+  const matches = questionMatch || matchingReplyIds.size > 0;
+  return {
+    matches,
+    questionMatch,
+    matchingReplyIds,
+    replyMatchCount: matchingReplyIds.size
+  };
+};
+
+/**
+ * Count total descendant replies recursively in a node
+ */
+export const countTotalReplies = (node) => {
+  if (!node || !Array.isArray(node.replies) || node.replies.length === 0) return 0;
+  let count = node.replies.length;
+  for (const r of node.replies) {
+    count += countTotalReplies(r);
+  }
+  return count;
+};
+
+/**
+ * Check if a node has any descendant reply matching the search
+ * @param {object} node - Question or Reply node
+ * @param {Set<string>} matchingReplyIds - Set of matching reply IDs from searchDebateThread
+ * @returns {boolean}
+ */
+export const hasDescendantMatch = (node, matchingReplyIds) => {
+  if (!node || !Array.isArray(node.replies) || !matchingReplyIds || matchingReplyIds.size === 0) {
+    return false;
+  }
+  for (const child of node.replies) {
+    if (matchingReplyIds.has(child.id) || hasDescendantMatch(child, matchingReplyIds)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+

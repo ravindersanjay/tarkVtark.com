@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'react-toastify';
-import { generateUniqueId, deepCopy, normalizeUrl } from './utils/helpers.js';
+import { generateUniqueId, deepCopy, normalizeUrl, searchDebateThread, hasDescendantMatch } from './utils/helpers.js';
 import { topicsAPI, questionsAPI, repliesAPI, filesAPI } from './services/apiService.js';
 import { useAuth } from './contexts/AuthContext.jsx';
 import Card from './components/Card.jsx';
@@ -275,7 +275,31 @@ const App = ({ topic, timestamp }) => {
 
   // UI feedback state
   const [copied, setCopied] = useState({});    // Track which uniqueIds were recently copied
-  const [expandedQuestions, setExpandedQuestions] = useState({}); // Track which questions are expanded
+  const [expandedQuestions, setExpandedQuestions] = useState({}); // Track which questions/replies are expanded
+  const toggleReplies = (nodeId, currentlyExpanded = false) => {
+    setExpandedQuestions(prev => {
+      const current = prev[nodeId] !== undefined ? prev[nodeId] : currentlyExpanded;
+      return {
+        ...prev,
+        [nodeId]: !current
+      };
+    });
+  };
+
+  /**
+   * Determine whether a node's replies should be expanded
+   * Respects explicit user toggle first; otherwise falls back to search auto-expansion
+   *
+   * @param {string} nodeId - ID of the question or reply
+   * @param {boolean} hasMatchInChildren - Whether search matches exist in its descendant replies
+   * @returns {boolean}
+   */
+  const isNodeExpanded = (nodeId, hasMatchInChildren = false) => {
+    if (expandedQuestions[nodeId] !== undefined) {
+      return expandedQuestions[nodeId];
+    }
+    return hasMatchInChildren;
+  };
   const [editingPostIds, setEditingPostIds] = useState({}); // Track which posts are currently being edited
 
   // Vote tracking (in-memory only, tracks user's current vote on each post)
@@ -465,6 +489,11 @@ const App = ({ topic, timestamp }) => {
     loadDebateData();
   }, [topic]);
 
+  // Reset expansion overrides when search keyword or tag changes
+  useEffect(() => {
+    setExpandedQuestions({});
+  }, [filterTag]);
+
   /**
    * Scroll to and highlight post when uniqueId is provided in URL
    * Also expands the reply chain to show nested replies
@@ -497,7 +526,9 @@ const App = ({ topic, timestamp }) => {
         console.log('📂 Expanding question:', topLevelQuestionId);
 
         // Create new state with only the target question expanded
-        setExpandedQuestions({ [topLevelQuestionId]: true });
+        const chainExpanded = {};
+        chainPath.forEach(id => { chainExpanded[id] = true; });
+        setExpandedQuestions(chainExpanded);
 
         // Wait a moment for DOM to update after expanding, then scroll
         setTimeout(() => {
@@ -507,9 +538,9 @@ const App = ({ topic, timestamp }) => {
             // Scroll smoothly to the element
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-            // Temporarily highlight the element
+            // Temporarily highlight the element for 10 seconds
             el.classList.add('highlight-reply');
-            setTimeout(() => el.classList.remove('highlight-reply'), 1800);
+            setTimeout(() => el.classList.remove('highlight-reply'), 10000);
           }
         }, 300);
       }
@@ -1151,32 +1182,44 @@ const App = ({ topic, timestamp }) => {
    * @param {number} depth - How deep in the tree (0 = question, 1+ = reply)
    * @returns {JSX.Element} - Card component
    */
-  const renderCardForNode = (node, depth) => (
-    <Card
-      node={node}
-      depth={depth}
-      copied={copied}
-      toggleForm={toggleForm}
-      openForms={openForms}
-      drafts={drafts}
-      setDrafts={setDrafts}
-      postReply={postReply}
-      handleVote={handleVote}
-      copyUniqueId={copyUniqueId}
-      leftLabel={leftLabel}
-      rightLabel={rightLabel}
-      evidenceFiles={evidenceFiles}
-      setEvidenceFiles={setEvidenceFiles}
-      evidenceUrls={evidenceUrls}
-      setEvidenceUrls={setEvidenceUrls}
-      user={user}
-      onEdit={handleEditPost}
-      onEditingChange={handleEditingChange}
-      onDeleteAttachment={handleDeleteAttachment}
-      onDeleteEvidenceUrl={handleDeleteEvidenceUrl}
-      userVotes={userVotes.current}
-    />
-  );
+  const renderCardForNode = (node, depth, isSearchMatch = false, searchInfo = null) => {
+    const hasMatchingChildReplies = depth === 0
+      ? !!(searchInfo && searchInfo.matchingReplyIds && searchInfo.matchingReplyIds.size > 0)
+      : (searchInfo && searchInfo.matchingReplyIds ? hasDescendantMatch(node, searchInfo.matchingReplyIds) : false);
+
+    const isExpanded = isNodeExpanded(node.id, hasMatchingChildReplies);
+
+    return (
+      <Card
+        node={node}
+        depth={depth}
+        copied={copied}
+        toggleForm={toggleForm}
+        openForms={openForms}
+        drafts={drafts}
+        setDrafts={setDrafts}
+        postReply={postReply}
+        handleVote={handleVote}
+        copyUniqueId={copyUniqueId}
+        leftLabel={leftLabel}
+        rightLabel={rightLabel}
+        evidenceFiles={evidenceFiles}
+        setEvidenceFiles={setEvidenceFiles}
+        evidenceUrls={evidenceUrls}
+        setEvidenceUrls={setEvidenceUrls}
+        user={user}
+        onEdit={handleEditPost}
+        onEditingChange={handleEditingChange}
+        onDeleteAttachment={handleDeleteAttachment}
+        onDeleteEvidenceUrl={handleDeleteEvidenceUrl}
+        userVotes={userVotes.current}
+        isExpanded={isExpanded}
+        onToggleReplies={toggleReplies}
+        onTagClick={(tag) => setFilterTag(tag)}
+        isSearchMatch={isSearchMatch}
+      />
+    );
+  };
 
   /**
    * Build a flattened list of all nodes in a question thread
@@ -1234,84 +1277,57 @@ const App = ({ topic, timestamp }) => {
    * @param {object} q - The question object to render
    * @returns {JSX.Element} - The rendered question section
    */
-  const renderQuestion = (q) => {
-    // Step 1: Build flat list of all nodes in this thread
-    const allRows = buildThreadRows(q);
+  const renderQuestion = (q, searchInfo = null) => {
+    // Check if this question is expanded by user click OR auto-expanded because search matches a reply
+    const hasSearchMatchInReplies = !!(searchInfo && searchInfo.matchingReplyIds && searchInfo.matchingReplyIds.size > 0);
+    const isQuestionExpanded = isNodeExpanded(q.id, hasSearchMatchInReplies);
 
-    // Step 2: Apply filter if user is searching
-    const filter = (filterTag || '').trim().toLowerCase();
-    const rowsToRender = filter
-      ? allRows.filter(r => getLeftText(r.node, r.depth === 0).includes(filter))
-      : allRows;
-
-    // If filtering hides everything, don't render this question at all
-    if (filter && rowsToRender.length === 0) return null;
-
-    // Check if this question is expanded
-    const isExpanded = expandedQuestions[q.id] || false;
-
-    // Step 3: Build render rows with pairing logic
     const renderRows = [];
-    const processedAsChild = new Set(); // Track which nodes have been shown as children
+    const processedAsChild = new Set();
 
-    /**
-     * Recursive function to process a node and its children
-     *
-     * This function implements the pairing logic:
-     * - If a node has children, pair it with each child in separate rows
-     * - First child always gets paired with parent
-     * - Additional siblings shown alone (unless they also have children)
-     *
-     * @param {object} nodeRow - {node, depth} object
-     * @param {boolean} isFirstOccurrence - True if this is the first time showing this node
-     */
-    const processNode = (nodeRow, isFirstOccurrence = true) => {
-      const { node, depth } = nodeRow;
+    // If the question has replies and is not expanded, show only the question card
+    if (q.replies && q.replies.length > 0 && !isQuestionExpanded) {
+      renderRows.push({
+        type: 'single',
+        row: { node: q, depth: 0 }
+      });
+    } else {
+      const processNode = (nodeRow, isFirstOccurrence = true) => {
+        const { node, depth } = nodeRow;
 
-      // Find all direct children of this node
-      const directChildren = rowsToRender.filter(r =>
-        r.depth === depth + 1 &&
-        node.replies &&
-        node.replies.some(reply => reply.id === r.node.id)
-      );
+        const hasMatchingChildReplies = depth === 0
+          ? hasSearchMatchInReplies
+          : (searchInfo && searchInfo.matchingReplyIds ? hasDescendantMatch(node, searchInfo.matchingReplyIds) : false);
 
-      if (directChildren.length > 0) {
-        // This node has children - create paired rows
-        for (let i = 0; i < directChildren.length; i++) {
-          const child = directChildren[i];
+        const isThisNodeRepliesExpanded = isNodeExpanded(node.id, hasMatchingChildReplies);
 
-          // Always pair parent with child in same row
-          // This creates rows like: [Parent] → [Child]
-          renderRows.push({
-            type: 'paired',
-            parent: nodeRow,
-            child: child
-          });
-          processedAsChild.add(child.node.id);
+        const directChildren = (node.replies || []).map(child => ({ node: child, depth: depth + 1 }));
 
-          // Recursively process the child (it might have its own children)
-          // Mark as NOT first occurrence since it's already shown
-          processNode(child, false);
+        if (directChildren.length > 0 && isThisNodeRepliesExpanded) {
+          for (let i = 0; i < directChildren.length; i++) {
+            const child = directChildren[i];
+
+            renderRows.push({
+              type: 'paired',
+              parent: nodeRow,
+              child: child
+            });
+            processedAsChild.add(child.node.id);
+
+            processNode(child, false);
+          }
+        } else {
+          if (isFirstOccurrence && !processedAsChild.has(node.id)) {
+            renderRows.push({
+              type: 'single',
+              row: nodeRow
+            });
+          }
         }
-      } else {
-        // No children - show alone (only if first occurrence and not already shown)
-        if (isFirstOccurrence && !processedAsChild.has(node.id)) {
-          renderRows.push({
-            type: 'single',
-            row: nodeRow
-          });
-        }
-      }
-    };
+      };
 
-    // Step 4: Start processing from the root question
-    if (rowsToRender.length > 0 && rowsToRender[0].depth === 0) {
-      processNode(rowsToRender[0], true);
+      processNode({ node: q, depth: 0 }, true);
     }
-
-    // Step 5: Render the rows
-    // If collapsed, only show the first row
-    const rowsToDisplay = isExpanded ? renderRows : (renderRows.length > 0 ? [renderRows[0]] : []);
 
     return (
       <div
@@ -1321,68 +1337,40 @@ const App = ({ topic, timestamp }) => {
         data-uniqueid={q.uniqueId}
         style={{ marginBottom: '14px' }}
       >
-        {/* Expand/collapse indicator */}
-        {renderRows.length > 1 && (
-           <div
-             data-testid={`expand-toggle-${q.id}`}
-             style={{
-               display: 'flex',
-               alignItems: 'center',
-               justifyContent: 'center',
-               padding: '4px',
-               marginBottom: '8px',
-               fontSize: '12px',
-               color: '#6b7280',
-               fontWeight: '500',
-               cursor: 'pointer'
-             }}
-             onClick={(e) => {
-               e.stopPropagation();
-               setExpandedQuestions(prev => ({
-                 ...prev,
-                 [q.id]: !prev[q.id]
-               }));
-             }}
-           >
-            {isExpanded ? '▼ Click to collapse' : '▶ Click to expand'}
-          </div>
-        )}
         {renderRows.map((item, idx) => {
-          // Only render if this row should be displayed
-          if (!isExpanded && idx > 0) return null;
           if (item.type === 'paired') {
-            // PAIRED ROW: Parent and child in same row
             const { parent, child } = item;
-
-            // Determine arrow direction based on parent's side
-            // If parent is on left, arrow points right (→)
-            // If parent is on right, arrow points left (←)
             const arrowDirection = parent.node.side === 'left' ? 'right' : 'left';
 
+            const isParentMatch = !!(searchInfo && (
+              (parent.depth === 0 && searchInfo.questionMatch) ||
+              searchInfo.matchingReplyIds?.has(parent.node.id)
+            ));
+            const isChildMatch = !!(searchInfo && searchInfo.matchingReplyIds?.has(child.node.id));
+
             return (
-             <div
-                 key={`row-${parent.node.id}-${child.node.id}-${idx}`}
-                 className="thread-row"
-                 data-testid={`thread-row-paired-${parent.node.id}-${child.node.id}`}
-                 style={{
-                   gap: '16px',
-                   alignItems: 'center',
-                   marginBottom: '8px',
-                   position: 'relative'
-                 }}
-               >
+              <div
+                key={`row-${parent.node.id}-${child.node.id}-${idx}`}
+                className="thread-row"
+                data-testid={`thread-row-paired-${parent.node.id}-${child.node.id}`}
+                style={{
+                  gap: '16px',
+                  alignItems: 'center',
+                  marginBottom: '8px',
+                  position: 'relative'
+                }}
+              >
                 {/* Left column */}
-                 <div className="left-cell" data-testid={`thread-row-left-${parent.node.id}-${child.node.id}`}>
-                   {parent.node.side === 'left'
-                     ? renderCardForNode(parent.node, parent.depth)
-                     : (child.node.side === 'left' ? renderCardForNode(child.node, child.depth) : null)
-                   }
-                 </div>
+                <div className="left-cell" data-testid={`thread-row-left-${parent.node.id}-${child.node.id}`}>
+                  {parent.node.side === 'left'
+                    ? renderCardForNode(parent.node, parent.depth, isParentMatch, searchInfo)
+                    : (child.node.side === 'left' ? renderCardForNode(child.node, child.depth, isChildMatch, searchInfo) : null)
+                  }
+                </div>
 
                 {/* Arrow indicator in the center */}
-                {/* Mobile vertical arrow (visible only on small screens) */}
                 <div className="thread-row-mobile-arrow">{parent.node.side === 'left' ? '↓' : '↑'}</div>
-                 <div data-testid={`thread-row-arrow-${parent.node.id}-${child.node.id}`} style={{
+                <div data-testid={`thread-row-arrow-${parent.node.id}-${child.node.id}`} style={{
                   position: 'absolute',
                   left: '50%',
                   top: '50%',
@@ -1392,41 +1380,44 @@ const App = ({ topic, timestamp }) => {
                   fontWeight: 'bold',
                   textShadow: '0 2px 4px rgba(0,0,0,0.1)',
                   zIndex: 10,
-                  pointerEvents: 'none' // Don't block clicks
+                  pointerEvents: 'none'
                 }}>
                   {arrowDirection === 'right' ? '→' : '←'}
                 </div>
 
                 {/* Right column */}
-                 <div className="right-cell" data-testid={`thread-row-right-${parent.node.id}-${child.node.id}`}>
-                   {parent.node.side === 'right'
-                     ? renderCardForNode(parent.node, parent.depth)
-                     : (child.node.side === 'right' ? renderCardForNode(child.node, child.depth) : null)
-                   }
-                 </div>
+                <div className="right-cell" data-testid={`thread-row-right-${parent.node.id}-${child.node.id}`}>
+                  {parent.node.side === 'right'
+                    ? renderCardForNode(parent.node, parent.depth, isParentMatch, searchInfo)
+                    : (child.node.side === 'right' ? renderCardForNode(child.node, child.depth, isChildMatch, searchInfo) : null)
+                  }
+                </div>
               </div>
             );
           } else {
-            // SINGLE ROW: Node without children (or sibling)
             const { row } = item;
+            const isMatch = !!(searchInfo && (
+              (row.depth === 0 && searchInfo.questionMatch) ||
+              searchInfo.matchingReplyIds?.has(row.node.id)
+            ));
 
             return (
-             <div
-                 key={`row-${row.node.id}-${idx}`}
-                 className="thread-row"
-                 data-testid={`thread-row-single-${row.node.id}`}
-                 style={{
-                   gap: '16px',
-                   alignItems: 'start',
-                   marginBottom: '8px'
-                 }}
-               >
-                 <div className="left-cell" data-testid={`thread-row-single-left-${row.node.id}`}>
-                   {row.node.side === 'left' ? renderCardForNode(row.node, row.depth) : null}
-                 </div>
-                 <div className="right-cell" data-testid={`thread-row-single-right-${row.node.id}`}>
-                   {row.node.side === 'right' ? renderCardForNode(row.node, row.depth) : null}
-                 </div>
+              <div
+                key={`row-${row.node.id}-${idx}`}
+                className="thread-row"
+                data-testid={`thread-row-single-${row.node.id}`}
+                style={{
+                  gap: '16px',
+                  alignItems: 'start',
+                  marginBottom: '8px'
+                }}
+              >
+                <div className="left-cell" data-testid={`thread-row-single-left-${row.node.id}`}>
+                  {row.node.side === 'left' ? renderCardForNode(row.node, row.depth, isMatch, searchInfo) : null}
+                </div>
+                <div className="right-cell" data-testid={`thread-row-single-right-${row.node.id}`}>
+                  {row.node.side === 'right' ? renderCardForNode(row.node, row.depth, isMatch, searchInfo) : null}
+                </div>
               </div>
             );
           }
@@ -1442,17 +1433,80 @@ const App = ({ topic, timestamp }) => {
   /**
    * Board content - either show questions or empty state
    */
+  const trimmedFilter = (filterTag || '').trim();
+
+  // Map each question to its search match results
+  const searchResultsMap = useMemo(() => {
+    const map = new Map();
+    if (!trimmedFilter) return map;
+    for (const q of debateData.questions) {
+      map.set(q.id, searchDebateThread(q, trimmedFilter));
+    }
+    return map;
+  }, [debateData.questions, trimmedFilter]);
+
+  // Questions filtered by search keyword or tag
+  const filteredQuestions = useMemo(() => {
+    if (!trimmedFilter) return debateData.questions;
+    return debateData.questions.filter(q => {
+      const res = searchResultsMap.get(q.id);
+      return res && res.matches;
+    });
+  }, [debateData.questions, trimmedFilter, searchResultsMap]);
+
+  // Search statistics for match count badge
+  const searchStats = useMemo(() => {
+    if (!trimmedFilter) return null;
+    let questionsCount = 0;
+    let repliesCount = 0;
+    for (const q of filteredQuestions) {
+      const res = searchResultsMap.get(q.id);
+      if (res) {
+        if (res.questionMatch) questionsCount++;
+        repliesCount += res.replyMatchCount || 0;
+      }
+    }
+    return { questionsCount, repliesCount, totalDebates: filteredQuestions.length };
+  }, [filteredQuestions, searchResultsMap, trimmedFilter]);
+
+  /**
+   * Board content - either show questions or empty state
+   */
   const boardContent = debateData.questions.length === 0 ? (
     <div data-testid="empty-state" style={{ color: '#666', margin: '10px' }}>
       <i>No questions yet. Add one below to start a debate!</i>
     </div>
+  ) : filteredQuestions.length === 0 ? (
+    <div data-testid="search-no-results" style={{
+      textAlign: 'center',
+      padding: '40px 20px',
+      background: '#f9fafb',
+      borderRadius: '12px',
+      border: '1px dashed #d1d5db',
+      margin: '20px 0'
+    }}>
+      <div style={{ fontSize: '32px', marginBottom: '8px' }}>🔍</div>
+      <div style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937' }}>
+        No debates found matching "{filterTag}"
+      </div>
+      <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px', marginBottom: '14px' }}>
+        Try searching by another keyword or tag (e.g. elections, politics)
+      </div>
+      <button
+        className="btn primary"
+        data-testid="clear-search-btn"
+        onClick={() => setFilterTag('')}
+      >
+        Clear Search
+      </button>
+    </div>
   ) : (
     <div className="board-full" data-testid="board-full">
-      {/* Render each question thread */}
-      {debateData.questions.map((q) => (
+      {/* Render each question thread without ghost <hr> separators */}
+      {filteredQuestions.map((q, idx) => (
         <React.Fragment key={`thread-${q.id}`}>
-          <hr className="question-sep" data-testid={`question-separator-${q.id}`} />
-          {renderQuestion(q)}
+          {idx > 0 && <hr className="question-sep" data-testid={`question-separator-${q.id}`} />}
+          {renderQuestion(q, searchResultsMap.get(q.id))}
         </React.Fragment>
       ))}
     </div>
@@ -1489,23 +1543,48 @@ const App = ({ topic, timestamp }) => {
         )}
 
         {/* Search/filter input */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px', marginTop: '8px' }}>
-          <input
-            id="tagSearch"
-            data-testid="search-by-tag-input"
-            placeholder="Search by tag"
-            value={filterTag}
-            onChange={(e) => setFilterTag(e.target.value)}
-            style={{ padding: '6px', width: '300px', borderRadius: '4px', border: '1px solid #d1d5db' }}
-          />
-          {/* Auto-refresh indicator */}
-            {isPolling && (
-              <span style={{ fontSize: '12px', color: '#6b7280', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span data-testid="refresh-indicator" style={{ animation: 'spin 1s linear infinite' }}>↻</span>
-                Refreshing...
-              </span>
+        <div className="search-bar-container">
+          <div className="search-input-wrapper">
+            <span className="search-icon">🔍</span>
+            <input
+              id="tagSearch"
+              data-testid="search-by-tag-input"
+              placeholder="Search keyword or tag (e.g. evm, election)..."
+              value={filterTag}
+              onChange={(e) => setFilterTag(e.target.value)}
+            />
+            {filterTag && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                data-testid="search-input-clear-btn"
+                onClick={() => setFilterTag('')}
+                title="Clear search"
+              >
+                ×
+              </button>
             )}
           </div>
+
+          {/* Search match stats badge */}
+          {searchStats && (
+            <div className="search-badge" data-testid="search-results-count">
+              <span>
+                Found <strong>{searchStats.totalDebates}</strong> debate{searchStats.totalDebates === 1 ? '' : 's'}
+                {searchStats.totalDebates > 0 && ` (${searchStats.questionsCount} question${searchStats.questionsCount === 1 ? '' : 's'}, ${searchStats.repliesCount} repl${searchStats.repliesCount === 1 ? 'y' : 'ies'})`}
+              </span>
+              <span className="clear-link" onClick={() => setFilterTag('')}>Clear</span>
+            </div>
+          )}
+
+          {/* Auto-refresh indicator */}
+          {isPolling && (
+            <span style={{ fontSize: '12px', color: '#6b7280', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <span data-testid="refresh-indicator" style={{ animation: 'spin 1s linear infinite' }}>↻</span>
+              Refreshing...
+            </span>
+          )}
+        </div>
 
         {/* Column headers showing left and right labels */}
         <div className="columns-header" style={{ marginBottom: '8px' }}>
