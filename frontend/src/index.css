@@ -444,6 +444,14 @@
 	margin-bottom: 12px;
 }
 
+.replies-right-view .stance-pro {
+	border-left: 4px solid #238636;
+}
+
+.replies-right-view .stance-con {
+	border-left: 4px solid #da3633;
+}
+
 .replies-right-sibling-controls {
 	display: flex;
 	align-items: center;

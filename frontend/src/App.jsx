@@ -1313,11 +1313,15 @@ const App = ({ topic, timestamp, debateView = 'face-to-face' }) => {
       : (searchInfo && searchInfo.matchingReplyIds ? hasDescendantMatch(node, searchInfo.matchingReplyIds) : false);
 
     const isExpanded = isNodeExpanded(node.id, hasMatchingChildReplies);
+    const stance = debateView === 'answers-right'
+      ? (depth % 2 === 0 ? 'pro' : 'con')
+      : null;
 
     return (
       <Card
         node={node}
         depth={depth}
+        stance={stance}
         copied={copied}
         toggleForm={toggleForm}
         openForms={openForms}

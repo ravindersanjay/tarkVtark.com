@@ -41,6 +41,7 @@ import { sanitizeHtml, truncateHtml, normalizeUrl } from '../utils/helpers.js';
 const Card = ({
   node,
   depth = 0,
+  stance = null,
   copied = {},
   toggleForm,
   openForms = {},
@@ -287,7 +288,7 @@ const Card = ({
       data-uniqueid={node.uniqueId}
       data-timestamp={node.timestamp}
       data-testid={`card-${node.id}`}
-      className={`${node.side === 'left' ? 'left-card' : 'right-card'}${isSearchMatch ? ' search-highlight-card' : ''}`}
+      className={`${node.side === 'left' ? 'left-card' : 'right-card'}${stance ? ` stance-${stance}` : ''}${isSearchMatch ? ' search-highlight-card' : ''}`}
       style={{ marginLeft: depth > 0 ? depth * 10 : 0 }} // Indent nested replies slightly
     >
       {/* Metadata section - shows author, timestamp, uniqueId, and tag */}
