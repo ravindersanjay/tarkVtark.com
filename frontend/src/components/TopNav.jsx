@@ -51,12 +51,13 @@ const TopNav = ({ onHome, onContact, onGuidelines, onFAQ, onPrivacy, onAdmin, ac
         <span className={`topnav-link${active === 'privacy' ? ' active' : ''}`} onClick={onPrivacy} data-testid="nav-privacy">Privacy Policy</span>
         <span className={`topnav-link${active === 'contact' ? ' active' : ''}`} onClick={onContact} data-testid="nav-contact">Contact Us</span>
         {showDebateViews && (
-          <div className="debate-view-selector" title="Tree View will be available in a future phase." data-testid="debate-view-selector">
+          <div className="debate-view-selector" data-testid="debate-view-selector">
             <label htmlFor="debate-view">View</label>
             <select id="debate-view" aria-label="Debate view" value={debateView} onChange={(event) => onDebateViewChange(event.target.value)} data-testid="debate-view-select">
               <option value="face-to-face">Face to Face View (Default)</option>
               <option value="answers-right">Replies on Right View</option>
-              <option value="tree" disabled>Tree View</option>
+              <option value="tree">Threaded View</option>
+              <option value="tree-graph">Tree View</option>
             </select>
           </div>
         )}
