@@ -55,6 +55,8 @@ const Card = ({
   setEvidenceFiles = () => { },
   evidenceUrls = {},
   setEvidenceUrls = () => { },
+  submittingReplies = {},
+  aiStatus = { status: 'checking' },
   user = null,
   onEdit = () => { },
   onEditingChange = () => { },
@@ -304,6 +306,24 @@ const Card = ({
         >
           Copy Link
         </span>
+        {!isQuestion && Number.isInteger(node.qualityScore) && (
+          <span
+            data-testid={`card-quality-score-${node.id}`}
+            title={node.qualityFeedback || 'AI score based on relevance, clarity, and reasoning'}
+            style={{
+              marginLeft: '8px',
+              padding: '2px 6px',
+              borderRadius: '4px',
+              background: '#ecfdf5',
+              color: '#065f46',
+              fontSize: '11px',
+              fontWeight: '600'
+            }}
+          >
+            Reply quality: {node.qualityScore}/100
+            {Number.isInteger(node.qualityRank) ? ` · #${node.qualityRank} among replies` : ''}
+          </span>
+        )}
         {/* Show tags only for questions (not replies) */}
         {isQuestion && node.tag && (
           <div data-testid={`card-tags-${node.id}`} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginLeft: '8px' }}>
@@ -717,6 +737,8 @@ const Card = ({
         onFilesChange={(files) => setEvidenceFiles(prev => ({ ...prev, [node.id]: files }))}
         evidenceUrls={evidenceUrls[node.id] || []}
         onUrlsChange={(urls) => setEvidenceUrls(prev => ({ ...prev, [node.id]: urls }))}
+        isSubmitting={!!submittingReplies[node.id]}
+        aiStatus={aiStatus}
       />
     </div>
   );

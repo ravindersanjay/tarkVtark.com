@@ -46,6 +46,15 @@ public class DebateApplication {
 
             // Map common variables into system properties used by Spring configuration
             // Order: dev → base → local (later files override earlier ones)
+            mapIfPresent(dev, "SPRING_DATASOURCE_URL", "spring.datasource.url");
+            mapIfPresent(base, "SPRING_DATASOURCE_URL", "spring.datasource.url");
+            mapIfPresent(local, "SPRING_DATASOURCE_URL", "spring.datasource.url");
+            mapIfPresent(dev, "SPRING_DATASOURCE_USERNAME", "spring.datasource.username");
+            mapIfPresent(base, "SPRING_DATASOURCE_USERNAME", "spring.datasource.username");
+            mapIfPresent(local, "SPRING_DATASOURCE_USERNAME", "spring.datasource.username");
+            mapIfPresent(dev, "SPRING_DATASOURCE_PASSWORD", "spring.datasource.password");
+            mapIfPresent(base, "SPRING_DATASOURCE_PASSWORD", "spring.datasource.password");
+            mapIfPresent(local, "SPRING_DATASOURCE_PASSWORD", "spring.datasource.password");
             
             // File storage provider configuration
             mapIfPresent(dev, "FILE_PROVIDER", "file.provider");
@@ -124,4 +133,3 @@ public class DebateApplication {
         }
     }
 }
-

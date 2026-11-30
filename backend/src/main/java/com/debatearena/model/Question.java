@@ -81,6 +81,9 @@ public class Question {
     @JsonIgnore
     private List<Reply> replies = new ArrayList<>();
 
+    @Transient
+    private boolean aiChecksSkipped;
+
     /**
      * Helper method to get reply count without loading all replies
      * Can be used in DTOs
@@ -98,4 +101,3 @@ public class Question {
         return debateTopic != null ? debateTopic.getId() : null;
     }
 }
-

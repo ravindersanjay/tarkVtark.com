@@ -106,6 +106,14 @@ springdoc:
     path: /swagger-ui.html
     enabled: true
 
+ai:
+  ollama:
+    enabled: ${OLLAMA_ENABLED:true}
+    base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+    chat-model: ${OLLAMA_CHAT_MODEL:phi3:mini}
+    embedding-model: ${OLLAMA_EMBEDDING_MODEL:qwen3-embedding:0.6b}
+    duplicate-threshold: ${OLLAMA_DUPLICATE_THRESHOLD:0.90}
+
 management:
   endpoints:
     web:

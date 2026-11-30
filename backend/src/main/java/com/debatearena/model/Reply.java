@@ -75,6 +75,12 @@ public class Reply {
     @Column(nullable = false)
     private Integer depth = 0; // Nesting level: 0 = reply to question, 1 = reply to reply, etc.
 
+    @Column(name = "quality_score", columnDefinition = "INTEGER")
+    private Integer qualityScore;
+
+    @Column(name = "quality_feedback", columnDefinition = "TEXT")
+    private String qualityFeedback;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -89,6 +95,9 @@ public class Reply {
     @OneToMany(mappedBy = "parentReply", cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
     @JsonIgnore
     private List<Reply> childReplies = new ArrayList<>();
+
+    @Transient
+    private boolean aiChecksSkipped;
 
     /**
      * Helper method to get nested reply count without loading all replies
@@ -131,4 +140,3 @@ public class Reply {
         return parentReply != null && question == null;
     }
 }
-

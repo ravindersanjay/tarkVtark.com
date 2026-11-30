@@ -253,7 +253,16 @@ async function apiFetch(url, options = {}) {
     if (!response.ok) {
       logger.error('❌ HTTP Error:', response.status, response.statusText);
       logger.groupEnd();
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      let responseData = null;
+      try {
+        responseData = await response.json();
+      } catch {
+        responseData = null;
+      }
+      const error = new Error(responseData?.message || `HTTP ${response.status}: ${response.statusText}`);
+      error.status = response.status;
+      error.responseData = responseData;
+      throw error;
     }
 
     // Handle 204 No Content (DELETE operations)
@@ -1019,8 +1028,12 @@ export const authAPI = {
   },
 };
 
+const aiAPI = {
+  getStatus: () => apiFetch('/ai/status'),
+};
+
 // Export all APIs
-export { topicsAPI, questionsAPI, repliesAPI, adminAPI, contactAPI, filesAPI };
+export { topicsAPI, questionsAPI, repliesAPI, adminAPI, contactAPI, filesAPI, aiAPI };
 
 export default {
   topics: topicsAPI,
@@ -1029,6 +1042,6 @@ export default {
   admin: adminAPI,
   contact: contactAPI,
   files: filesAPI,
+  ai: aiAPI,
   auth: authAPI,
 };
-

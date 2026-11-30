@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'react-toastify';
 import { generateUniqueId, deepCopy, normalizeUrl, searchDebateThread, hasDescendantMatch } from './utils/helpers.js';
-import { topicsAPI, questionsAPI, repliesAPI, filesAPI } from './services/apiService.js';
+import { topicsAPI, questionsAPI, repliesAPI, filesAPI, aiAPI } from './services/apiService.js';
 import { useAuth } from './contexts/AuthContext.jsx';
 import Card from './components/Card.jsx';
 import RichTextInput from './components/RichTextInput.jsx';
@@ -99,6 +99,16 @@ const findReplyById = (id, arr) => {
     }
   }
   return null;
+};
+
+const rankReplySiblings = (replies) => {
+  const scoredReplies = replies.filter(reply => Number.isInteger(reply.qualityScore));
+  return replies.map(reply => ({
+    ...reply,
+    qualityRank: Number.isInteger(reply.qualityScore)
+      ? 1 + scoredReplies.filter(sibling => sibling.qualityScore > reply.qualityScore).length
+      : null
+  }));
 };
 
 // =====================================================================
@@ -254,12 +264,14 @@ const App = ({ topic, timestamp }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isPolling, setIsPolling] = useState(false);
+  const [aiStatus, setAiStatus] = useState({ status: 'checking' });
 
   // Form inputs for adding a new question
   const [newTag, setNewTag] = useState('');           // Category tag input (single tag being typed)
   const [newTags, setNewTags] = useState([]);         // Array of tags for multi-tag support
   const [newQuestionText, setNewQuestionText] = useState(''); // Question text
   const [newQuestionSide, setNewQuestionSide] = useState(''); // Which side (left/right)
+  const [isSubmittingQuestion, setIsSubmittingQuestion] = useState(false);
   const [newQuestionFiles, setNewQuestionFiles] = useState([]); // Evidence files for new question
   const [newQuestionUrls, setNewQuestionUrls] = useState([]); // Evidence URLs for new question
   const [newQuestionUrlInput, setNewQuestionUrlInput] = useState(''); // URL input field
@@ -270,8 +282,29 @@ const App = ({ topic, timestamp }) => {
   // Reply form management
   const [drafts, setDrafts] = useState({});    // Draft text for each reply form (keyed by post ID)
   const [openForms, setOpenForms] = useState({}); // Track which reply forms are open (keyed by post ID)
+  const [submittingReplies, setSubmittingReplies] = useState({}); // Submission state per reply form
   const [evidenceFiles, setEvidenceFiles] = useState({}); // Evidence files for each reply form
   const [evidenceUrls, setEvidenceUrls] = useState({}); // Evidence URLs for each reply form
+
+  useEffect(() => {
+    let active = true;
+    const refreshAiStatus = async () => {
+      try {
+        const status = await aiAPI.getStatus();
+        if (active) setAiStatus(status);
+      } catch (statusError) {
+        console.warn('Could not fetch AI validation status:', statusError.message);
+        if (active) setAiStatus({ status: 'unavailable' });
+      }
+    };
+
+    refreshAiStatus();
+    const intervalId = window.setInterval(refreshAiStatus, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   // UI feedback state
   const [copied, setCopied] = useState({});    // Track which uniqueIds were recently copied
@@ -348,7 +381,7 @@ const App = ({ topic, timestamp }) => {
    */
   const transformReplies = (replies) => {
     if (!replies || !Array.isArray(replies)) return [];
-    return replies.map(reply => {
+    const transformedReplies = replies.map(reply => {
       // Transform evidence from backend format
       const evidence = {
         files: (reply.attachments || []).map(att => ({
@@ -367,6 +400,7 @@ const App = ({ topic, timestamp }) => {
         replies: transformReplies(reply.replies || [])
       };
     });
+    return rankReplySiblings(transformedReplies);
   };
 
   // =====================================================================
@@ -651,6 +685,7 @@ const App = ({ topic, timestamp }) => {
    * Requires authentication.
    */
   const addNewQuestion = async () => {
+    if (isSubmittingQuestion) return;
     // Check authentication first
     if (!isAuthenticated) {
       showLoginModal('post a question');
@@ -664,6 +699,7 @@ const App = ({ topic, timestamp }) => {
       // Validation
       if (!text) return toast.error('Enter question');
       if (!newQuestionSide) return toast.error('Please select a side (left or right) before adding a question');
+      setIsSubmittingQuestion(true);
 
       // Save to backend API first
       const topics = await topicsAPI.getAll();
@@ -742,10 +778,22 @@ const App = ({ topic, timestamp }) => {
       setNewQuestionUrls([]);
       setNewQuestionUrlInput('');
 
-      toast.success('Question added successfully!');
+      if (savedQuestion.aiChecksSkipped) {
+        setAiStatus(status => ({ ...status, status: 'unavailable' }));
+        toast.info('Question posted without AI checks because the AI service is unavailable.');
+      } else if (savedQuestion.text !== text) {
+        toast.info('Question added. Spelling and grammar were corrected automatically.');
+      } else {
+        toast.success('Question added successfully!');
+      }
     } catch (err) {
       console.error('addNewQuestion error', err);
-      toast.error('Unexpected error when adding question — check console');
+      if (err.responseData?.corrected) {
+        setNewQuestionText(err.responseData.correctedText);
+      }
+      toast.error(err.responseData?.message || err.message || 'Unexpected error when adding question.');
+    } finally {
+      setIsSubmittingQuestion(false);
     }
   };
 
@@ -948,6 +996,7 @@ const App = ({ topic, timestamp }) => {
    * @param {string} parentId - The ID of the post being replied to
    */
   const postReply = async (parentId) => {
+    if (submittingReplies[parentId]) return;
     // Check authentication first
     if (!isAuthenticated) {
       showLoginModal('reply to this post');
@@ -968,6 +1017,7 @@ const App = ({ topic, timestamp }) => {
       return;
     }
 
+    setSubmittingReplies(prev => ({ ...prev, [parentId]: true }));
     try {
       // Determine the opposite side
       const replySide = parent.side === 'left' ? 'right' : 'left';
@@ -1075,7 +1125,7 @@ const App = ({ topic, timestamp }) => {
 
         if (parentInState) {
           parentInState.replies = parentInState.replies || [];
-          parentInState.replies.push(replyWithEvidence);
+          parentInState.replies = rankReplySiblings([...parentInState.replies, replyWithEvidence]);
         }
 
         return newData;
@@ -1087,12 +1137,24 @@ const App = ({ topic, timestamp }) => {
       setEvidenceUrls(prev => ({ ...prev, [parentId]: [] }));
       setOpenForms(prev => ({ ...prev, [parentId]: false }));
 
-      toast.success('Reply posted successfully!');
+      if (savedReply.aiChecksSkipped) {
+        setAiStatus(status => ({ ...status, status: 'unavailable' }));
+        toast.info('Reply posted without AI checks because the AI service is unavailable.');
+      } else if (savedReply.text !== text.trim()) {
+        toast.info('Reply posted. Spelling and grammar were corrected automatically.');
+      } else {
+        toast.success('Reply posted successfully!');
+      }
     } catch (err) {
       console.error('Failed to save reply - Full error:', err);
       console.error('Error message:', err.message);
       console.error('Error stack:', err.stack);
-      toast.error(`Failed to post reply. Error: ${err.message || 'Please try again.'}`);
+      if (err.responseData?.corrected) {
+        setDrafts(prev => ({ ...prev, [parentId]: err.responseData.correctedText }));
+      }
+      toast.error(err.responseData?.message || `Failed to post reply. Error: ${err.message || 'Please try again.'}`);
+    } finally {
+      setSubmittingReplies(prev => ({ ...prev, [parentId]: false }));
     }
   };
 
@@ -1209,6 +1271,8 @@ const App = ({ topic, timestamp }) => {
         setEvidenceFiles={setEvidenceFiles}
         evidenceUrls={evidenceUrls}
         setEvidenceUrls={setEvidenceUrls}
+        submittingReplies={submittingReplies}
+        aiStatus={aiStatus}
         user={user}
         onEdit={handleEditPost}
         onEditingChange={handleEditingChange}
@@ -1863,10 +1927,34 @@ const App = ({ topic, timestamp }) => {
             className="btn primary"
             data-testid="add-question-submit-button"
             onClick={addNewQuestion}
+            disabled={isSubmittingQuestion}
             style={{ marginTop: '8px' }}
           >
-            Add Question
+            {isSubmittingQuestion ? 'Checking question…' : 'Add Question'}
           </button>
+          <p
+            role="status"
+            aria-live="polite"
+            data-testid="ai-validation-status"
+            style={{
+              marginTop: '8px',
+              color: aiStatus.status === 'available' ? '#166534' : '#92400e',
+              fontSize: '13px'
+            }}
+          >
+            {aiStatus.status === 'available'
+              ? `AI models available (${aiStatus.chatModel} + ${aiStatus.embeddingModel}).`
+              : aiStatus.status === 'disabled'
+                ? 'AI checks are disabled. Posts can still be submitted without them.'
+                : aiStatus.status === 'checking'
+                  ? 'Checking AI service availability…'
+                  : 'AI checks are currently unavailable. Posts can still be submitted without them.'}
+          </p>
+          {isSubmittingQuestion && (
+            <p className="validation-wait-message" role="status" aria-live="polite" data-testid="question-validation-status" style={{ marginTop: '8px', color: '#1d4ed8', fontSize: '14px' }}>
+              Please wait while we check for duplicate content, review language, and correct spelling and grammar.
+            </p>
+          )}
         </div>
       </div>
     </>

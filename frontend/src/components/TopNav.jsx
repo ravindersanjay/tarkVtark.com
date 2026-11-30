@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import logoFallback from '../assets/react.svg';
 
-// TopNav is a small, presentational component that renders the application
-// navigation and the "jump to unique ID" input. The component is intentionally
-// simple and receives callbacks via props to keep side-effects outside.
+// TopNav is a presentational component for the application navigation.
 
 /**
  * TopNav - Main navigation bar for the app, shown on all pages
@@ -14,7 +12,6 @@ import logoFallback from '../assets/react.svg';
  * @param {function} onPrivacy - go to privacy policy page
  * @param {function} onAdmin - go to admin panel
  * @param {string} active - which nav item is active
- * @param {function} onJump - callback for unique ID jump
  * @param {boolean} isAdminLoggedIn - whether admin is logged in
  * @param {function} onAdminLogin - callback to go to admin login
  * @param {function} onAdminLogout - callback to logout admin
@@ -23,8 +20,7 @@ import logoFallback from '../assets/react.svg';
  * @param {function} onUserLogout - callback to logout user
  * @param {object} user - current user object
  */
-const TopNav = ({ onHome, onContact, onGuidelines, onFAQ, onPrivacy, onAdmin, active, onJump, isAdminLoggedIn, onAdminLogin, onAdminLogout, isUserLoggedIn, onUserLogin, onUserLogout, user }) => {
-  const [jumpId, setJumpId] = useState('');
+const TopNav = ({ onHome, onContact, onGuidelines, onFAQ, onPrivacy, onAdmin, active, isAdminLoggedIn, onAdminLogin, onAdminLogout, isUserLoggedIn, onUserLogin, onUserLogout, user }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const toggleMobileMenu = () => {
@@ -67,19 +63,6 @@ const TopNav = ({ onHome, onContact, onGuidelines, onFAQ, onPrivacy, onAdmin, ac
           <span className="topnav-link" onClick={onUserLogin} data-testid="nav-login">Login</span>
         )}
         <span className={`topnav-link${active === 'admin' ? ' active' : ''}`} onClick={onAdmin} data-testid="nav-admin">Admin Login</span>
-        {/* Jump to Unique ID - desktop */}
-        <div className="topnav-jump" data-testid="nav-jump-section">
-          <input
-            type="text"
-            className="jump-input"
-            data-testid="nav-jump-input"
-            placeholder="Jump to Unique ID..."
-            value={jumpId}
-            onChange={e => setJumpId(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && onJump) onJump(jumpId.trim()); }}
-          />
-          <button className="btn primary" style={{ marginLeft: 4 }} onClick={() => onJump && onJump(jumpId.trim())} data-testid="nav-jump-go-button">Go</button>
-        </div>
         {/* Hamburger menu button - mobile */}
         <button className="mobile-menu-btn" onClick={toggleMobileMenu} data-testid="mobile-menu-button">
           ☰

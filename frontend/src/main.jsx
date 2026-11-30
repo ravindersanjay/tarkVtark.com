@@ -7,7 +7,6 @@
  * - Client-side routing between different pages
  * - Rendering the appropriate page based on URL or user navigation
  * - Managing the TopNav component that appears on all pages
- * - "Jump to Unique ID" feature for sharing specific posts
  *
  * PAGES AVAILABLE:
  * - Home: Shows list of debate topics
@@ -215,35 +214,6 @@ function MainRouter() {
   };
 
   /**
-   * Jump to a specific post by its uniqueId
-   *
-   * This feature allows users to:
-   * 1. Copy a post's uniqueId
-   * 2. Share it with others
-   * 3. Others can paste it in the "Jump to Unique ID" box
-   * 4. The page scrolls to that specific post and highlights it
-   *
-   * @param {string} id - The uniqueId to jump to
-   */
-  const jumpToUniqueId = (id) => {
-    if (!id) return;
-
-    // Find the element with this uniqueId (set via data-uniqueid attribute in Card.jsx)
-    const el = document.querySelector(`[data-uniqueid="${id}"]`);
-
-    if (el) {
-      // Scroll smoothly to the element
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-      // Temporarily highlight the element for 10 seconds
-      el.classList.add('highlight-reply');
-      setTimeout(() => el.classList.remove('highlight-reply'), 10000);
-    } else {
-      toast.error('Unique ID not found on this page.');
-    }
-  };
-
-  /**
    * Props for the TopNav component
    * These callbacks allow TopNav to trigger navigation
    * Each navigation also updates the URL for shareability
@@ -274,8 +244,6 @@ function MainRouter() {
       setPage({ type: 'admin', section: 'debate' });
     },
     active: page.type,
-    // Jump feature only available on debate pages
-    onJump: page.type === 'debate' ? jumpToUniqueId : undefined,
     isAdminLoggedIn,
     onAdminLogin: handleAdminLogin,
     onAdminLogout: handleAdminLogout,

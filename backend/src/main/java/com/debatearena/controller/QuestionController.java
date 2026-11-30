@@ -1,6 +1,7 @@
 package com.debatearena.controller;
 
 import com.debatearena.dto.AttachmentDTO;
+import com.debatearena.dto.ContentValidationResult;
 import com.debatearena.dto.EvidenceUrlDTO;
 import com.debatearena.dto.QuestionDTO;
 import com.debatearena.dto.ReplyDTO;
@@ -12,6 +13,7 @@ import com.debatearena.repository.DebateTopicRepository;
 import com.debatearena.repository.EvidenceUrlRepository;
 import com.debatearena.repository.QuestionRepository;
 import com.debatearena.repository.ReplyRepository;
+import com.debatearena.service.ContentValidationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -53,6 +55,7 @@ public class QuestionController {
     private final ReplyRepository replyRepository;
     private final AttachmentRepository attachmentRepository;
     private final EvidenceUrlRepository evidenceUrlRepository;
+    private final ContentValidationService contentValidationService;
 
     /**
      * GET /questions/topic/{topicId}
@@ -151,7 +154,7 @@ public class QuestionController {
      * @return The created question
      */
     @PostMapping
-    public ResponseEntity<Question> createQuestion(@RequestBody Map<String, Object> requestBody) {
+    public ResponseEntity<?> createQuestion(@RequestBody Map<String, Object> requestBody) {
         // Extract debateTopicId from request
         String topicIdStr = null;
         if (requestBody.get("debateTopicId") != null) {
@@ -171,16 +174,23 @@ public class QuestionController {
         DebateTopic debateTopic = debateTopicRepository.findById(topicId)
                 .orElseThrow(() -> new RuntimeException("Topic not found"));
 
+        String submittedText = requestBody.get("text") != null ? requestBody.get("text").toString() : "";
+        ContentValidationResult validation = contentValidationService.validateQuestion(topicId, submittedText, null);
+        if (!validation.isAllowed()) {
+            return ResponseEntity.unprocessableEntity().body(validation);
+        }
+
         // Create question object
         Question question = new Question();
         question.setDebateTopic(debateTopic);
-        question.setText(requestBody.get("text").toString());
+        question.setText(validation.isCorrected() ? validation.getCorrectedText() : submittedText);
         question.setTag(requestBody.get("tag") != null ? requestBody.get("tag").toString() : null);
         question.setSide(requestBody.get("side").toString());
         question.setAuthor(requestBody.get("author") != null ? requestBody.get("author").toString() : "Anonymous");
         question.setUniqueId(requestBody.get("uniqueId") != null ? requestBody.get("uniqueId").toString() : generateUniqueId("q"));
         question.setVotesUp(0);
         question.setVotesDown(0);
+        question.setAiChecksSkipped(validation.isAiChecksSkipped());
 
         Question savedQuestion = questionRepository.save(question);
         return ResponseEntity.status(HttpStatus.CREATED).body(savedQuestion);
@@ -197,31 +207,33 @@ public class QuestionController {
      * @return The updated question
      */
     @PutMapping("/{questionId}")
-    public ResponseEntity<Question> updateQuestion(
+    public ResponseEntity<?> updateQuestion(
             @PathVariable UUID questionId,
             @RequestBody Question updatedQuestion,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
-        return questionRepository.findById(questionId)
-                .map(existingQuestion -> {
-                    // Update only non-null fields
-                    if (updatedQuestion.getText() != null) {
-                        existingQuestion.setText(updatedQuestion.getText());
-                    }
-                    if (updatedQuestion.getTag() != null) {
-                        existingQuestion.setTag(updatedQuestion.getTag());
-                    }
-                    if (updatedQuestion.getSide() != null) {
-                        existingQuestion.setSide(updatedQuestion.getSide());
-                    }
-                    // Don't allow changing author
-                    // existingQuestion.setAuthor(updatedQuestion.getAuthor());
-
-                    // Save and return
-                    Question saved = questionRepository.save(existingQuestion);
-                    return ResponseEntity.ok(saved);
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Question existingQuestion = questionRepository.findById(questionId).orElse(null);
+        if (existingQuestion == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (updatedQuestion.getText() != null) {
+            ContentValidationResult validation = contentValidationService.validateQuestion(
+                    existingQuestion.getDebateTopic().getId(),
+                    updatedQuestion.getText(),
+                    existingQuestion.getId());
+            if (!validation.isAllowed()) {
+                return ResponseEntity.unprocessableEntity().body(validation);
+            }
+            existingQuestion.setText(validation.isCorrected() ? validation.getCorrectedText() : updatedQuestion.getText());
+            existingQuestion.setAiChecksSkipped(validation.isAiChecksSkipped());
+        }
+        if (updatedQuestion.getTag() != null) {
+            existingQuestion.setTag(updatedQuestion.getTag());
+        }
+        if (updatedQuestion.getSide() != null) {
+            existingQuestion.setSide(updatedQuestion.getSide());
+        }
+        return ResponseEntity.ok(questionRepository.save(existingQuestion));
     }
 
     /**
@@ -306,4 +318,3 @@ public class QuestionController {
         return null;
     }
 }
-

@@ -34,6 +34,9 @@ public class ReplyDTO {
     private Integer votesDown;
     private String uniqueId;
     private Integer depth;
+    private Integer qualityScore;
+    private String qualityFeedback;
+    private boolean aiChecksSkipped;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -59,6 +62,8 @@ public class ReplyDTO {
         dto.setVotesDown(reply.getVotesDown());
         dto.setUniqueId(reply.getUniqueId());
         dto.setDepth(reply.getDepth());
+        dto.setQualityScore(reply.getQualityScore());
+        dto.setQualityFeedback(reply.getQualityFeedback());
         dto.setCreatedAt(reply.getCreatedAt());
         dto.setUpdatedAt(reply.getUpdatedAt());
 
@@ -72,4 +77,3 @@ public class ReplyDTO {
         return dto;
     }
 }
-

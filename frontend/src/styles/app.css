@@ -6,6 +6,21 @@
   to { transform: rotate(360deg); }
 }
 
+@keyframes validation-message-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.validation-wait-message {
+  animation: validation-message-blink 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .validation-wait-message {
+    animation: none;
+  }
+}
+
 /* Contenteditable placeholder */
 [contenteditable][data-placeholder]:empty:before {
   content: attr(data-placeholder);
@@ -553,4 +568,3 @@ hr.reply-separator { border: none; border-top: 1px solid #e5e7eb; margin: 10px 0
   margin-left: 4px;
   text-decoration: underline;
 }
-

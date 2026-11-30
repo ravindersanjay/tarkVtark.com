@@ -47,3 +47,7 @@ logging:
     com.debatearena: DEBUG
     org.springframework.web: DEBUG
     org.hibernate.SQL: DEBUG
+
+ai:
+  ollama:
+    enabled: ${OLLAMA_ENABLED:false}

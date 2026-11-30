@@ -41,7 +41,9 @@ const ReplyForm = ({
   evidenceFiles = [],
   onFilesChange = () => {},
   evidenceUrls = [],
-  onUrlsChange = () => {}
+  onUrlsChange = () => {},
+  isSubmitting = false,
+  aiStatus = { status: 'checking' }
 }) => {
   // Local state for URL input field
   const [currentUrl, setCurrentUrl] = useState('');
@@ -233,14 +235,38 @@ const ReplyForm = ({
       </div>
 
       {/* Submit button */}
+      <p
+        role="status"
+        aria-live="polite"
+        data-testid={`ai-validation-status-${id}`}
+        style={{
+          marginTop: '8px',
+          color: aiStatus.status === 'available' ? '#166534' : '#92400e',
+          fontSize: '13px'
+        }}
+      >
+        {aiStatus.status === 'available'
+          ? 'AI checks active.'
+          : aiStatus.status === 'disabled'
+            ? 'AI checks are disabled; this reply will not receive AI checks.'
+            : aiStatus.status === 'checking'
+              ? 'Checking AI service availability…'
+              : 'AI checks unavailable; this reply can still be posted without them.'}
+      </p>
       <button
         className="btn primary"
         data-testid={`reply-post-button-${id}`}
         onClick={onPost}
+        disabled={isSubmitting}
         style={{ marginTop: '6px' }}
       >
-        Post Reply
+        {isSubmitting ? 'Checking reply…' : 'Post Reply'}
       </button>
+      {isSubmitting && (
+        <p className="validation-wait-message" role="status" aria-live="polite" data-testid={`reply-validation-status-${id}`} style={{ marginTop: '8px', color: '#1d4ed8', fontSize: '14px' }}>
+          Please wait while we check for duplicate content, review language, and correct spelling and grammar.
+        </p>
+      )}
     </div>
   );
 };

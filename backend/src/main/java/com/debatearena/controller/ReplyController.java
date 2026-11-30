@@ -1,6 +1,7 @@
 package com.debatearena.controller;
 
 import com.debatearena.dto.AttachmentDTO;
+import com.debatearena.dto.ContentValidationResult;
 import com.debatearena.dto.EvidenceUrlDTO;
 import com.debatearena.dto.ReplyDTO;
 import com.debatearena.model.Question;
@@ -9,6 +10,8 @@ import com.debatearena.repository.AttachmentRepository;
 import com.debatearena.repository.EvidenceUrlRepository;
 import com.debatearena.repository.QuestionRepository;
 import com.debatearena.repository.ReplyRepository;
+import com.debatearena.service.ContentValidationService;
+import com.debatearena.service.OllamaUnavailableException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,6 +52,7 @@ public class ReplyController {
     private final QuestionRepository questionRepository;
     private final AttachmentRepository attachmentRepository;
     private final EvidenceUrlRepository evidenceUrlRepository;
+    private final ContentValidationService contentValidationService;
 
     /**
      * GET /replies/question/{questionId}
@@ -85,7 +89,7 @@ public class ReplyController {
      * @return The created reply
      */
     @PostMapping
-    public ResponseEntity<ReplyDTO> createReply(@RequestBody Map<String, Object> requestBody) {
+    public ResponseEntity<?> createReply(@RequestBody Map<String, Object> requestBody) {
         // LOG INPUT
         System.out.println("📥 ReplyController.createReply() - Request body: " + requestBody);
 
@@ -134,6 +138,19 @@ public class ReplyController {
             reply.setVotesUp(0);
             reply.setVotesDown(0);
 
+            ContentValidationResult validation = contentValidationService.validateReply(
+                    reply.getQuestion(),
+                    reply.getParentReply(),
+                    requestBody.get("text") != null ? requestBody.get("text").toString() : "",
+                    null);
+            if (!validation.isAllowed()) {
+                return ResponseEntity.unprocessableEntity().body(validation);
+            }
+            String submittedText = requestBody.get("text") != null ? requestBody.get("text").toString() : "";
+            reply.setText(validation.isCorrected() ? validation.getCorrectedText() : submittedText);
+            reply.setQualityScore(validation.getQualityScore());
+            reply.setQualityFeedback(validation.getQualityFeedback());
+
             System.out.println("✅ All fields set, saving reply...");
             Reply savedReply = replyRepository.save(reply);
             System.out.println("✅ Reply saved successfully: " + savedReply.getId());
@@ -157,8 +174,11 @@ public class ReplyController {
             } catch (Exception ex) {
                 System.err.println("⚠️ Warning: failed to load evidence URLs for reply " + savedReply.getId() + " - " + ex.getMessage());
             }
+                dto.setAiChecksSkipped(validation.isAiChecksSkipped());
 
-            return ResponseEntity.status(HttpStatus.CREATED).body(dto);
+                return ResponseEntity.status(HttpStatus.CREATED).body(dto);
+        } catch (OllamaUnavailableException exception) {
+            throw exception;
         } catch (Exception e) {
             System.err.println("❌ Error creating reply: " + e.getMessage());
             e.printStackTrace();
@@ -177,28 +197,33 @@ public class ReplyController {
      * @return The updated reply
      */
     @PutMapping("/{replyId}")
-    public ResponseEntity<Reply> updateReply(
+    public ResponseEntity<?> updateReply(
             @PathVariable UUID replyId,
             @RequestBody Reply updatedReply,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
-        return replyRepository.findById(replyId)
-                .map(existingReply -> {
-                    // Update only non-null fields
-                    if (updatedReply.getText() != null) {
-                        existingReply.setText(updatedReply.getText());
-                    }
-                    if (updatedReply.getSide() != null) {
-                        existingReply.setSide(updatedReply.getSide());
-                    }
-                    // Don't allow changing author
-                    // existingReply.setAuthor(updatedReply.getAuthor());
-
-                    // Save and return
-                    Reply saved = replyRepository.save(existingReply);
-                    return ResponseEntity.ok(saved);
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Reply existingReply = replyRepository.findById(replyId).orElse(null);
+        if (existingReply == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (updatedReply.getText() != null) {
+            ContentValidationResult validation = contentValidationService.validateReply(
+                    existingReply.getQuestion(),
+                    existingReply.getParentReply(),
+                    updatedReply.getText(),
+                    existingReply.getId());
+            if (!validation.isAllowed()) {
+                return ResponseEntity.unprocessableEntity().body(validation);
+            }
+            existingReply.setText(validation.isCorrected() ? validation.getCorrectedText() : updatedReply.getText());
+            existingReply.setQualityScore(validation.getQualityScore());
+            existingReply.setQualityFeedback(validation.getQualityFeedback());
+            existingReply.setAiChecksSkipped(validation.isAiChecksSkipped());
+        }
+        if (updatedReply.getSide() != null) {
+            existingReply.setSide(updatedReply.getSide());
+        }
+        return ResponseEntity.ok(replyRepository.save(existingReply));
     }
 
     /**
@@ -283,4 +308,3 @@ public class ReplyController {
         return null;
     }
 }
-

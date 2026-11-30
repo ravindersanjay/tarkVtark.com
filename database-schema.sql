@@ -56,6 +56,8 @@ CREATE TABLE replies (
     votes_down INTEGER DEFAULT 0,
     unique_id VARCHAR(100) UNIQUE,
     depth INTEGER DEFAULT 0,
+    quality_score INTEGER,
+    quality_feedback TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT reply_parent_check CHECK (
@@ -134,4 +136,3 @@ COMMENT ON TABLE guidelines IS 'Community guidelines for debates';
 -- ================================================
 -- Run after setup to verify:
 -- SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';
-
