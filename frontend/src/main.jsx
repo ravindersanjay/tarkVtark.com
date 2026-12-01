@@ -126,6 +126,7 @@ function MainRouter() {
     if (debateInfo) return { type: 'debate', topic: debateInfo.topic, timestamp: debateInfo.timestamp };
     return { type: 'home' };
   });
+  const [debateView, setDebateView] = useState('face-to-face');
 
   // Admin authentication state
   // TODO: Replace with session-based auth from backend API
@@ -244,6 +245,9 @@ function MainRouter() {
       setPage({ type: 'admin', section: 'debate' });
     },
     active: page.type,
+    showDebateViews: page.type === 'debate',
+    debateView,
+    onDebateViewChange: setDebateView,
     isAdminLoggedIn,
     onAdminLogin: handleAdminLogin,
     onAdminLogout: handleAdminLogout,
@@ -280,7 +284,7 @@ function MainRouter() {
 
       {page.type === 'debate' && (
         <div data-testid="debate-page">
-          <App topic={page.topic} timestamp={page.timestamp} />
+          <App topic={page.topic} timestamp={page.timestamp} debateView={debateView} />
         </div>
       )}
 

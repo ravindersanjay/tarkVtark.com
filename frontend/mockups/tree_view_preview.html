@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>tarkVtark - Tree View Preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      --panel: #161b22;
+      --border: #30363d;
+      --muted: #8b949e;
+      --blue: #58a6ff;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: #0d1117; }
+    .topbar {
+      min-height: 60px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      background: #2563eb;
+      box-shadow: 0 2px 8px #2563eb22;
+    }
+    .brand { color: white; font-size: 1.05rem; font-weight: 750; letter-spacing: -.03em; }
+    .nav-links { display: flex; gap: 20px; color: #eff6ff; font-size: .9rem; }
+    .view-picker { margin-left: auto; display: flex; align-items: center; gap: 8px; color: white; font-size: .9rem; }
+    .view-picker select {
+      padding: 8px 32px 8px 10px;
+      border: 1px solid #dbeafe;
+      border-radius: 6px;
+      background: white;
+      color: #1f2937;
+      font: inherit;
+    }
+    main { width: min(1120px, calc(100% - 40px)); margin: 28px auto 56px; }
+    .intro { margin-bottom: 20px; }
+    .eyebrow { color: var(--muted); font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; }
+    h1 { margin: 6px 0 8px; color: #f0f6fc; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+    .description { margin: 0; color: var(--muted); line-height: 1.55; }
+    .tree-panel { padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: #10151c; }
+    .topic-root {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid #315f91;
+      border-radius: 9px;
+      background: #13243a;
+    }
+    .root-icon { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 8px; background: #1f6feb; color: white; font-size: 1.05rem; }
+    .topic-root h2 { margin: 0 0 4px; color: #f0f6fc; font-size: 1rem; }
+    .topic-root p { margin: 0; color: #a9c5e5; font-size: .85rem; }
+    .tree-children { position: relative; margin: 14px 0 0 16px; padding-left: 26px; border-left: 2px solid #344250; }
+    .question-branch { position: relative; margin: 0 0 12px; }
+    .question-branch::before {
+      position: absolute;
+      top: 24px;
+      left: -28px;
+      width: 26px;
+      border-top: 2px solid #344250;
+      content: "";
+    }
+    .node {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-left: 4px solid #3fb950;
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    .node.reply { border-left-color: #d29922; }
+    .node.counter { border-left-color: #bc8cff; }
+    .node.deep { border-left-color: #ff7b72; }
+    .node-content { flex: 1; min-width: 0; }
+    .node-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .author { color: #f0f6fc; font-size: .84rem; font-weight: 700; }
+    .kind { padding: 2px 7px; border-radius: 99px; background: #21262d; color: var(--muted); font-size: .68rem; }
+    .node-text { margin: 0; color: #c9d1d9; font-size: .9rem; line-height: 1.5; }
+    .node-actions { display: flex; gap: 14px; margin-top: 9px; color: var(--blue); font-size: .76rem; }
+    .node-actions span { cursor: pointer; }
+    .tree-children .tree-children { margin-top: 10px; }
+    .branch-toggle {
+      width: 22px;
+      height: 22px;
+      flex: 0 0 22px;
+      padding: 0;
+      border: 1px solid #46515e;
+      border-radius: 50%;
+      background: #21262d;
+      color: #d6dee7;
+      cursor: pointer;
+    }
+    .branch-toggle[aria-expanded="false"] { color: var(--blue); }
+    .tree-children.collapsed { display: none; }
+    .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 2px 0; color: var(--muted); font-size: .76rem; }
+    .legend-item { display: flex; align-items: center; gap: 7px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; background: #3fb950; }
+    .legend-dot.reply { background: #d29922; }
+    .legend-dot.counter { background: #bc8cff; }
+    .legend-dot.deep { background: #ff7b72; }
+    .preview-note { margin: 14px 2px 0; color: #7d8590; font-size: .76rem; }
+    @media (max-width: 700px) {
+      .topbar { min-height: 56px; padding: 0 12px; gap: 10px; }
+      .brand { font-size: .9rem; }
+      .nav-links, .view-picker label { display: none; }
+      .view-picker select { max-width: 165px; padding: 7px 25px 7px 8px; font-size: .8rem; }
+      main { width: calc(100% - 24px); margin-top: 20px; }
+      .tree-panel { padding: 12px; }
+      .tree-children { margin-left: 9px; padding-left: 16px; }
+      .question-branch::before { left: -18px; width: 16px; }
+      .node { gap: 7px; padding: 10px 9px; }
+      .node-text { font-size: .84rem; }
+      .branch-toggle { width: 19px; height: 19px; flex-basis: 19px; font-size: .75rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">tarkVtark</div>
+    <nav class="nav-links" aria-label="Main navigation">
+      <span>Home</span><span>Guidelines</span><span>FAQ</span><span>Contact Us</span>
+    </nav>
+    <label class="view-picker">
+      <span>View</span>
+      <select aria-label="Debate view">
+        <option>Face to Face View (Default)</option>
+        <option>Replies on Right View</option>
+        <option selected>Tree View</option>
+      </select>
+    </label>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div class="eyebrow">Debate · Tree view preview</div>
+      <h1>Should cities prioritize public transport over expanding roads?</h1>
+      <p class="description">The topic is the root. Questions branch from it, and every reply appears under the post it responds to. Use the small controls to collapse or expand a branch.</p>
+    </section>
+
+    <section class="tree-panel" aria-label="Debate tree">
+      <div class="topic-root">
+        <span class="root-icon" aria-hidden="true">◎</span>
+        <div><h2>Main debate topic</h2><p>Should cities prioritize public transport over expanding roads?</p></div>
+      </div>
+      <div class="tree-children">
+        <div class="question-branch">
+          <article class="node">
+            <button class="branch-toggle" aria-label="Collapse replies" aria-expanded="true">−</button>
+            <div class="node-content">
+              <div class="node-meta"><span class="author">Aarav</span><span class="kind">Question · 4 replies</span></div>
+              <p class="node-text">Would better public transport reduce congestion more effectively than adding lanes?</p>
+              <div class="node-actions"><span>Reply</span><span>View thread</span></div>
+            </div>
+          </article>
+          <div class="tree-children">
+            <div class="question-branch">
+              <article class="node reply">
+                <button class="branch-toggle" aria-label="Collapse replies" aria-expanded="true">−</button>
+                <div class="node-content">
+                  <div class="node-meta"><span class="author">Mira</span><span class="kind">Reply · 2 replies</span></div>
+                  <p class="node-text">Yes. A reliable train or bus gives people a practical alternative to driving, so fewer cars need the road.</p>
+                  <div class="node-actions"><span>Reply</span><span>View thread</span></div>
+                </div>
+              </article>
+              <div class="tree-children">
+                <div class="question-branch">
+                  <article class="node counter">
+                    <button class="branch-toggle" aria-label="Collapse replies" aria-expanded="true">−</button>
+                    <div class="node-content">
+                      <div class="node-meta"><span class="author">Dev</span><span class="kind">Reply · 1 reply</span></div>
+                      <p class="node-text">That depends on routes reaching the neighborhoods where people actually live and work.</p>
+                      <div class="node-actions"><span>Reply</span><span>View thread</span></div>
+                    </div>
+                  </article>
+                  <div class="tree-children">
+                    <div class="question-branch">
+                      <article class="node deep">
+                        <button class="branch-toggle" aria-label="Expand replies" aria-expanded="false">+</button>
+                        <div class="node-content">
+                          <div class="node-meta"><span class="author">Mira</span><span class="kind">Subreply · 1 reply</span></div>
+                          <p class="node-text">Agreed—frequent service and safe connections to stations matter just as much.</p>
+                          <div class="node-actions"><span>Reply</span><span>View thread</span></div>
+                        </div>
+                      </article>
+                      <div class="tree-children collapsed">
+                        <div class="question-branch">
+                          <article class="node reply">
+                            <span class="branch-toggle" aria-hidden="true">•</span>
+                            <div class="node-content">
+                              <div class="node-meta"><span class="author">Dev</span><span class="kind">Reply</span></div>
+                              <p class="node-text">Exactly. The network has to be convenient from door to door.</p>
+                              <div class="node-actions"><span>Reply</span></div>
+                            </div>
+                          </article>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="question-branch">
+                  <article class="node counter">
+                    <span class="branch-toggle" aria-hidden="true">•</span>
+                    <div class="node-content">
+                      <div class="node-meta"><span class="author">Sam</span><span class="kind">Reply</span></div>
+                      <p class="node-text">In smaller cities, buses may be more affordable to improve than building a rail line.</p>
+                      <div class="node-actions"><span>Reply</span></div>
+                    </div>
+                  </article>
+                </div>
+              </div>
+              <div class="question-branch">
+                <article class="node reply">
+                  <span class="branch-toggle" aria-hidden="true">•</span>
+                  <div class="node-content">
+                    <div class="node-meta"><span class="author">Leena</span><span class="kind">Reply</span></div>
+                    <p class="node-text">Road expansion can shift the bottleneck, while better transit can move more people in less space.</p>
+                    <div class="node-actions"><span>Reply</span></div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="question-branch">
+          <article class="node">
+            <button class="branch-toggle" aria-label="Expand replies" aria-expanded="false">+</button>
+            <div class="node-content">
+              <div class="node-meta"><span class="author">Nikhil</span><span class="kind">Question · 2 replies</span></div>
+              <p class="node-text">How should a city balance transit investment with road maintenance?</p>
+              <div class="node-actions"><span>Reply</span><span>View thread</span></div>
+            </div>
+          </article>
+          <div class="tree-children collapsed">
+            <div class="question-branch">
+              <article class="node reply">
+                <span class="branch-toggle" aria-hidden="true">•</span>
+                <div class="node-content">
+                  <div class="node-meta"><span class="author">Isha</span><span class="kind">Reply</span></div>
+                  <p class="node-text">Keep existing roads safe, then direct new capacity toward the mode with the greatest public benefit.</p>
+                  <div class="node-actions"><span>Reply</span></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="question-branch">
+          <article class="node">
+            <span class="branch-toggle" aria-hidden="true">•</span>
+            <div class="node-content">
+              <div class="node-meta"><span class="author">Riya</span><span class="kind">Question · no replies</span></div>
+              <p class="node-text">What measures would make public transport a realistic choice for families?</p>
+              <div class="node-actions"><span>Reply</span></div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="legend" aria-label="Tree levels">
+        <span class="legend-item"><i class="legend-dot"></i>Question</span>
+        <span class="legend-item"><i class="legend-dot reply"></i>Reply</span>
+        <span class="legend-item"><i class="legend-dot counter"></i>Nested reply</span>
+        <span class="legend-item"><i class="legend-dot deep"></i>Deeper thread</span>
+      </div>
+      <p class="preview-note">Visual prototype with sample debate content. Actual text, reply controls, and colors can be adjusted before implementation.</p>
+    </section>
+  </main>
+  <script>
+    document.querySelectorAll(".branch-toggle[aria-expanded]").forEach((toggle) => {
+      toggle.addEventListener("click", () => {
+        const children = toggle.closest(".question-branch").querySelector(":scope > .tree-children");
+        const isExpanded = toggle.getAttribute("aria-expanded") === "true";
+        toggle.setAttribute("aria-expanded", String(!isExpanded));
+        toggle.setAttribute("aria-label", isExpanded ? "Expand replies" : "Collapse replies");
+        toggle.textContent = isExpanded ? "+" : "−";
+        children.classList.toggle("collapsed", isExpanded);
+      });
+    });
+  </script>
+</body>
+</html>
