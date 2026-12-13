@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import { generateUniqueId, deepCopy, normalizeUrl, searchDebateThread, hasDescendantMatch } from './utils/helpers.js';
 import { topicsAPI, questionsAPI, repliesAPI, filesAPI, aiAPI } from './services/apiService.js';
@@ -111,6 +111,16 @@ const rankReplySiblings = (replies) => {
   }));
 };
 
+const findNodePath = (nodes, targetId, path = []) => {
+  for (const node of nodes) {
+    const nodePath = [...path, node];
+    if (node.id === targetId) return nodePath;
+    const replyPath = findNodePath(node.replies || [], targetId, nodePath);
+    if (replyPath) return replyPath;
+  }
+  return null;
+};
+
 // =====================================================================
 // UTILS
 // =====================================================================
@@ -120,6 +130,10 @@ const normalizeTopicString = (str) => {
   // Normalize Unicode (NFC vs NFD), convert to lowercase, and collapse multiple spaces
   return str.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 };
+
+const findTopicForDebate = (topics, topic) => topics
+  .filter(candidate => normalizeTopicString(candidate.topic) === normalizeTopicString(topic))
+  .sort((a, b) => Number(b.questionCount || 0) - Number(a.questionCount || 0))[0];
 
 /**
  * Find a post by its uniqueId in a tree of questions and replies
@@ -240,7 +254,7 @@ const getLeftText = (item, isQuestion) => {
 };
 
 
-const App = ({ topic, timestamp }) => {
+const App = ({ topic, timestamp, debateView = 'face-to-face' }) => {
   // =====================================================================
   // AUTHENTICATION
   // =====================================================================
@@ -265,6 +279,21 @@ const App = ({ topic, timestamp }) => {
   const [error, setError] = useState(null);
   const [isPolling, setIsPolling] = useState(false);
   const [aiStatus, setAiStatus] = useState({ status: 'checking' });
+  const debateLoadRequestId = useRef(0);
+  const activeDebateLoadRef = useRef(null);
+  const pendingDebateLoadRef = useRef(false);
+  const loadDebateDataRef = useRef(null);
+  const lastLoadedDebateRef = useRef({
+    topic: normalizeTopicString(topic),
+    questions: []
+  });
+
+  useEffect(() => {
+    lastLoadedDebateRef.current = {
+      topic: normalizeTopicString(debateData.topic),
+      questions: debateData.questions
+    };
+  }, [debateData]);
 
   // Form inputs for adding a new question
   const [newTag, setNewTag] = useState('');           // Category tag input (single tag being typed)
@@ -309,6 +338,7 @@ const App = ({ topic, timestamp }) => {
   // UI feedback state
   const [copied, setCopied] = useState({});    // Track which uniqueIds were recently copied
   const [expandedQuestions, setExpandedQuestions] = useState({}); // Track which questions/replies are expanded
+  const [selectedRepliesNodeId, setSelectedRepliesNodeId] = useState(null);
   const toggleReplies = (nodeId, currentlyExpanded = false) => {
     setExpandedQuestions(prev => {
       const current = prev[nodeId] !== undefined ? prev[nodeId] : currentlyExpanded;
@@ -426,8 +456,9 @@ const App = ({ topic, timestamp }) => {
    * @param {string} postId - The ID of the post being edited
    * @param {boolean} isEditing - Whether the post is now in edit mode (true) or not (false)
    */
-  const handleEditingChange = (postId, isEditing) => {
+  const handleEditingChange = useCallback((postId, isEditing) => {
     setEditingPostIds(prev => {
+      if (Boolean(prev[postId]) === isEditing) return prev;
       const updated = { ...prev };
       if (isEditing) {
         updated[postId] = true;
@@ -436,13 +467,22 @@ const App = ({ topic, timestamp }) => {
       }
       return updated;
     });
-  };
+  }, []);
 
   /**
    * Load debate data from backend API
    * Extracted to reusable function for polling
    */
   const loadDebateData = async (isPolling = false) => {
+    if (activeDebateLoadRef.current) {
+      if (!isPolling && activeDebateLoadRef.current.topic !== topic) {
+        pendingDebateLoadRef.current = true;
+      }
+      return;
+    }
+
+    const requestId = ++debateLoadRequestId.current;
+    activeDebateLoadRef.current = { requestId, topic };
     try {
       console.log('🔄 Loading debate data for topic:', topic, isPolling ? '(polling)' : '(initial)');
       if (!isPolling) setLoading(true);
@@ -454,12 +494,13 @@ const App = ({ topic, timestamp }) => {
       const topics = await topicsAPI.getAll();
       console.log('✅ Topics loaded:', topics.length, 'topics');
 
-      const topicData = topics.find(t => normalizeTopicString(t.topic) === normalizeTopicString(topic));
+      const topicData = findTopicForDebate(topics, topic);
 
       if (topicData) {
         console.log('📡 Fetching questions for topic:', topicData.id);
         const questions = await questionsAPI.getByTopic(topicData.id);
         console.log('✅ Questions loaded:', questions.length, 'questions');
+        if (requestId !== debateLoadRequestId.current) return;
 
         // Transform backend questions - evidence is now included in API response
         const questionsWithEvidence = questions.map(q => {
@@ -484,18 +525,40 @@ const App = ({ topic, timestamp }) => {
           };
         });
 
-        setDebateData({
-          topic: topicData.topic,
-          questions: questionsWithEvidence
-        });
+        const normalizedTopic = normalizeTopicString(topicData.topic);
+        const preserveLoadedQuestions = isPolling &&
+          questionsWithEvidence.length === 0 &&
+          lastLoadedDebateRef.current.topic === normalizedTopic &&
+          lastLoadedDebateRef.current.questions.length > 0;
+
+        if (preserveLoadedQuestions) {
+          console.warn(`Ignoring empty poll response for "${topicData.topic}" to preserve the currently loaded debate.`);
+        } else {
+          const nextDebate = {
+            topic: topicData.topic,
+            questions: questionsWithEvidence
+          };
+          lastLoadedDebateRef.current = {
+            topic: normalizedTopic,
+            questions: questionsWithEvidence
+          };
+          setDebateData(nextDebate);
+        }
         console.log('✅ Debate data loaded successfully');
       } else {
         // Topic not found in database
         console.warn('⚠️ Topic not found:', topic);
-        setDebateData({
-          topic: topic || 'Sanatan vs Islam',
-          questions: []
-        });
+        if (requestId !== debateLoadRequestId.current) return;
+        if (!isPolling) {
+          setDebateData({
+            topic: topic || 'Sanatan vs Islam',
+            questions: []
+          });
+          lastLoadedDebateRef.current = {
+            topic: normalizeTopicString(topic),
+            questions: []
+          };
+        }
         setError(`Topic "${topic}" not found in database. Available topics: ${topics.map(t => t.topic).join(', ')}`);
       }
     } catch (err) {
@@ -505,16 +568,31 @@ const App = ({ topic, timestamp }) => {
         stack: err.stack,
         response: err.response
       });
+      if (requestId !== debateLoadRequestId.current) return;
       setError(`Failed to load debate. Error: ${err.message}. Please make sure the backend is running on http://localhost:8080`);
-      setDebateData({
-        topic: topic || 'Sanatan vs Islam',
-        questions: []
-      });
+      if (!isPolling) {
+        setDebateData({
+          topic: topic || 'Sanatan vs Islam',
+          questions: []
+        });
+        lastLoadedDebateRef.current = {
+          topic: normalizeTopicString(topic),
+          questions: []
+        };
+      }
     } finally {
-      if (!isPolling) setLoading(false);
-      setIsPolling(false);
+      if (activeDebateLoadRef.current?.requestId === requestId) {
+        activeDebateLoadRef.current = null;
+        if (!isPolling) setLoading(false);
+        setIsPolling(false);
+        if (pendingDebateLoadRef.current) {
+          pendingDebateLoadRef.current = false;
+          Promise.resolve().then(() => loadDebateDataRef.current?.());
+        }
+      }
     }
   };
+  loadDebateDataRef.current = loadDebateData;
 
   /**
    * Load debate data from backend API when component mounts
@@ -703,7 +781,7 @@ const App = ({ topic, timestamp }) => {
 
       // Save to backend API first
       const topics = await topicsAPI.getAll();
-      const topicData = topics.find(t => normalizeTopicString(t.topic) === normalizeTopicString(topic));
+      const topicData = findTopicForDebate(topics, topic);
 
       if (!topicData) {
         toast.error(`Topic "${topic}" not found in database. Please create it first.`);
@@ -1246,12 +1324,12 @@ const App = ({ topic, timestamp }) => {
    * @param {number} depth - How deep in the tree (0 = question, 1+ = reply)
    * @returns {JSX.Element} - Card component
    */
-  const renderCardForNode = (node, depth, isSearchMatch = false, searchInfo = null) => {
+  const renderCardForNode = (node, depth, isSearchMatch = false, searchInfo = null, expandByDefault = false) => {
     const hasMatchingChildReplies = depth === 0
       ? !!(searchInfo && searchInfo.matchingReplyIds && searchInfo.matchingReplyIds.size > 0)
       : (searchInfo && searchInfo.matchingReplyIds ? hasDescendantMatch(node, searchInfo.matchingReplyIds) : false);
 
-    const isExpanded = isNodeExpanded(node.id, hasMatchingChildReplies);
+    const isExpanded = isNodeExpanded(node.id, hasMatchingChildReplies || expandByDefault);
 
     return (
       <Card
@@ -1535,6 +1613,401 @@ const App = ({ topic, timestamp }) => {
     return { questionsCount, repliesCount, totalDebates: filteredQuestions.length };
   }, [filteredQuestions, searchResultsMap, trimmedFilter]);
 
+  const timestampPost = timestamp ? findPostByUniqueId(timestamp, filteredQuestions) : null;
+  const selectedRepliesPath = (
+    (selectedRepliesNodeId && findNodePath(filteredQuestions, selectedRepliesNodeId)) ||
+    (timestampPost && findNodePath(filteredQuestions, timestampPost.id))
+  ) || (filteredQuestions[0] ? [filteredQuestions[0]] : []);
+  const selectedRepliesNode = selectedRepliesPath[selectedRepliesPath.length - 1] || null;
+  const selectedRootQuestion = selectedRepliesPath[0] || null;
+  const selectedSearchInfo = selectedRootQuestion ? searchResultsMap.get(selectedRootQuestion.id) : null;
+  const selectedSiblings = selectedRepliesPath.length > 1
+    ? selectedRepliesPath[selectedRepliesPath.length - 2].replies || []
+    : filteredQuestions;
+  const selectedSiblingIndex = selectedRepliesNode
+    ? selectedSiblings.findIndex(node => node.id === selectedRepliesNode.id)
+    : -1;
+  const visibleSelectedReplies = selectedRepliesNode
+    ? (selectedRepliesNode.replies || []).filter(reply => (
+      !trimmedFilter ||
+      selectedSearchInfo?.matchingReplyIds?.has(reply.id) ||
+      hasDescendantMatch(reply, selectedSearchInfo?.matchingReplyIds || new Set())
+    ))
+    : [];
+
+  const renderDebateMapNode = (node, depth = 0) => (
+    <div className="replies-right-map-branch" key={node.id}>
+      <button
+        type="button"
+        className={`replies-right-map-node${selectedRepliesNode?.id === node.id ? ' selected' : ''}`}
+        style={{ '--map-depth': depth }}
+        onClick={() => setSelectedRepliesNodeId(node.id)}
+        aria-current={selectedRepliesNode?.id === node.id ? 'page' : undefined}
+        data-testid={`replies-right-map-node-${node.id}`}
+      >
+        <strong>{node.author || (depth === 0 ? 'Question' : 'Reply')}</strong>
+        <span>{(node.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 68)}</span>
+      </button>
+      {(node.replies || []).map(reply => renderDebateMapNode(reply, depth + 1))}
+    </div>
+  );
+
+  const renderDebateTreeNode = (node, depth, searchInfo, isQuestion = false) => {
+    const matchingReplyIds = searchInfo?.matchingReplyIds || new Set();
+    const visibleReplies = (node.replies || []).filter(reply => (
+      !trimmedFilter ||
+      matchingReplyIds.has(reply.id) ||
+      hasDescendantMatch(reply, matchingReplyIds)
+    ));
+    const hasVisibleReplies = visibleReplies.length > 0;
+    const isExpanded = isNodeExpanded(node.id, true);
+    const isSearchMatch = trimmedFilter && (
+      (isQuestion && searchInfo?.questionMatch) ||
+      (!isQuestion && matchingReplyIds.has(node.id))
+    );
+
+    return (
+      <div
+        className={`debate-tree-branch${isQuestion ? ' debate-tree-question' : ''}`}
+        key={node.id}
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-expanded={hasVisibleReplies ? isExpanded : undefined}
+        data-testid={`debate-tree-node-${node.id}`}
+      >
+        <div className={`debate-tree-node-card${node.side === 'right' ? ' con' : ' pro'}`}>
+          {renderCardForNode(node, depth, !!isSearchMatch, searchInfo, true)}
+        </div>
+        {hasVisibleReplies && isExpanded && (
+          <div className="debate-tree-children" role="group">
+            {visibleReplies.map(reply => renderDebateTreeNode(reply, depth + 1, searchInfo))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const debateTreeContent = (
+    <section className="debate-tree-view" data-testid="debate-tree-view">
+      <header className="debate-tree-topic">
+        <span className="debate-tree-topic-icon" aria-hidden="true">◎</span>
+        <div>
+          <span className="debate-tree-eyebrow">Main debate</span>
+          <h1>{debateData.topic || topic}</h1>
+          <p>Questions and replies are connected to the post they respond to.</p>
+        </div>
+      </header>
+      {debateData.questions.length === 0 ? (
+        <div className="debate-tree-empty" data-testid="empty-state">
+          No questions yet. Add one below to start a debate.
+        </div>
+      ) : filteredQuestions.length === 0 ? (
+        <div className="debate-tree-empty" data-testid="search-no-results">
+          No debates found matching “{filterTag}”.
+        </div>
+      ) : (
+        <div className="debate-tree-branches" role="tree" aria-label="Questions and replies">
+          {filteredQuestions.map(question => (
+            <React.Fragment key={question.id}>
+              {renderDebateTreeNode(question, 0, searchResultsMap.get(question.id), true)}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+      <div className="debate-tree-legend" aria-label="Debate sides">
+        <span><i className="pro" />{leftLabel}</span>
+        <span><i className="con" />{rightLabel}</span>
+      </div>
+    </section>
+  );
+
+  const graphNodeWidth = 260;
+  const graphColumnGap = 350;
+  const graphNodeHeight = 116;
+  const graphPositions = [];
+  const graphEdges = [];
+  let graphNextLeafY = 90;
+  let graphMaxDepth = 0;
+
+  const layoutGraphNode = (node, depth, parentId, searchInfo, isQuestion = false) => {
+    const matchingReplyIds = searchInfo?.matchingReplyIds || new Set();
+    const visibleReplies = (node.replies || []).filter(reply => (
+      !trimmedFilter ||
+      matchingReplyIds.has(reply.id) ||
+      hasDescendantMatch(reply, matchingReplyIds)
+    ));
+    const childYPositions = visibleReplies.map(reply => (
+      layoutGraphNode(reply, depth + 1, node.id, searchInfo)
+    ));
+    const y = childYPositions.length > 0
+      ? (childYPositions[0] + childYPositions[childYPositions.length - 1]) / 2
+      : graphNextLeafY;
+
+    if (childYPositions.length === 0) {
+      graphNextLeafY += 156;
+    }
+
+    graphMaxDepth = Math.max(graphMaxDepth, depth);
+    graphPositions.push({
+      id: node.id,
+      node,
+      depth,
+      isQuestion,
+      x: 30 + depth * graphColumnGap,
+      y,
+      searchInfo
+    });
+    if (parentId !== null) graphEdges.push({ from: parentId, to: node.id });
+    return y;
+  };
+
+  const graphQuestionYPositions = debateView === 'tree-graph'
+    ? filteredQuestions.map(question => (
+      layoutGraphNode(question, 1, 'debate-topic', searchResultsMap.get(question.id), true)
+    ))
+    : [];
+  const graphPositionsById = new Map(graphPositions.map(position => [position.id, position]));
+  const graphTopicY = graphQuestionYPositions.length > 0
+    ? (graphQuestionYPositions[0] + graphQuestionYPositions[graphQuestionYPositions.length - 1]) / 2
+    : 90;
+  const graphCanvasWidth = 60 + graphMaxDepth * graphColumnGap + graphNodeWidth;
+  const graphCanvasHeight = Math.max(300, graphNextLeafY + 20);
+  const graphTopic = debateData.topic || topic;
+  const graphSelectedMatch = !!(selectedSearchInfo && (
+    (selectedRepliesPath.length === 1 && selectedSearchInfo.questionMatch) ||
+    selectedSearchInfo.matchingReplyIds?.has(selectedRepliesNode?.id)
+  ));
+
+  const treeGraphContent = (
+    <section className="debate-graph-view" data-testid="debate-tree-graph-view">
+      <header className="debate-graph-heading">
+        <span>Knowledge graph</span>
+        <p>Explore questions and replies as connected branches. Select a node to open its full post.</p>
+      </header>
+      <div className="debate-graph-scroll" data-testid="debate-graph-scroll">
+            <div
+              className="debate-graph-canvas"
+              role="tree"
+              aria-label="Debate topic, questions, and replies"
+              style={{ width: graphCanvasWidth, height: graphCanvasHeight }}
+            >
+              <svg
+                className="debate-graph-edges"
+                width={graphCanvasWidth}
+                height={graphCanvasHeight}
+                aria-hidden="true"
+              >
+                <defs>
+                  <marker id="debate-graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 z" />
+                  </marker>
+                </defs>
+                {graphEdges.map(edge => {
+                  const parent = edge.from === 'debate-topic'
+                    ? { x: 30, y: graphTopicY }
+                    : graphPositionsById.get(edge.from);
+                  const child = graphPositionsById.get(edge.to);
+                  if (!parent || !child) return null;
+                  const startX = parent.x + graphNodeWidth;
+                  const endX = child.x;
+                  const startY = parent.y;
+                  const endY = child.y;
+                  const curveX = (startX + endX) / 2;
+                  return (
+                    <path
+                      key={`${edge.from}-${edge.to}`}
+                      className={`debate-graph-edge${child.node.side === 'right' ? ' con' : ' pro'}`}
+                      d={`M ${startX} ${startY} C ${curveX} ${startY}, ${curveX} ${endY}, ${endX} ${endY}`}
+                      markerEnd="url(#debate-graph-arrow)"
+                    />
+                  );
+                })}
+              </svg>
+              <div
+                className="debate-graph-node debate-graph-topic-node"
+                style={{ left: 30, top: graphTopicY - graphNodeHeight / 2 }}
+                role="treeitem"
+                aria-level={1}
+                data-testid="debate-graph-topic-node"
+              >
+                <span className="debate-graph-node-kind">Main debate</span>
+                <strong>{graphTopic}</strong>
+              </div>
+              {graphPositions.map(position => {
+                const isSelected = selectedRepliesNode?.id === position.id;
+                const isSearchMatch = trimmedFilter && (
+                  (position.isQuestion && position.searchInfo?.questionMatch) ||
+                  (!position.isQuestion && position.searchInfo?.matchingReplyIds?.has(position.id))
+                );
+                const plainText = (position.node.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                return (
+                  <button
+                    type="button"
+                    key={position.id}
+                    className={`debate-graph-node ${position.node.side === 'right' ? 'con' : 'pro'}${isSelected ? ' selected' : ''}${isSearchMatch ? ' search-match' : ''}`}
+                    style={{ left: position.x, top: position.y - graphNodeHeight / 2 }}
+                    onClick={() => setSelectedRepliesNodeId(position.id)}
+                    role="treeitem"
+                    aria-level={position.depth + 1}
+                    aria-selected={isSelected}
+                    data-testid={`debate-graph-node-${position.id}`}
+                  >
+                    <span className="debate-graph-node-meta">
+                      <strong>{position.node.author || (position.isQuestion ? 'Question' : 'Reply')}</strong>
+                      <span>{position.isQuestion ? 'Question' : 'Reply'}{position.node.replies?.length ? ` · ${position.node.replies.length} replies` : ''}</span>
+                    </span>
+                    <span className="debate-graph-node-text">{plainText || 'No text provided.'}</span>
+                    {position.node.tag && position.isQuestion && (
+                      <span className="debate-graph-node-tag">{position.node.tag}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+      </div>
+      {debateData.questions.length === 0 ? (
+        <div className="debate-graph-empty" data-testid="empty-state">
+          No questions yet. Add one below to start a debate.
+        </div>
+      ) : filteredQuestions.length === 0 ? (
+        <div className="debate-graph-empty" data-testid="search-no-results">
+          No debates found matching “{filterTag}”.
+        </div>
+      ) : (
+        <>
+          <div className="debate-graph-legend" aria-label="Debate sides">
+            <span><i className="pro" />{leftLabel}</span>
+            <span><i className="con" />{rightLabel}</span>
+          </div>
+          {selectedRepliesNode && (
+            <section className="debate-graph-selected" aria-label="Selected post">
+              <h2>{selectedRepliesPath.length === 1 ? 'Selected question' : 'Selected reply'}</h2>
+              {renderCardForNode(
+                selectedRepliesNode,
+                selectedRepliesPath.length - 1,
+                graphSelectedMatch,
+                selectedSearchInfo
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </section>
+  );
+
+  const repliesOnRightContent = (
+    <section className="replies-right-view" data-testid="replies-on-right-view">
+      <header className="replies-right-topic">
+        <span>Debate topic</span>
+        <h1>{debateData.topic || topic}</h1>
+      </header>
+
+      <nav className="replies-right-breadcrumbs" aria-label="Debate path">
+        <span>{debateData.topic || topic}</span>
+        {selectedRepliesPath.map((node, index) => (
+          <React.Fragment key={node.id}>
+            <span className="replies-right-breadcrumb-separator">/</span>
+            <button type="button" onClick={() => setSelectedRepliesNodeId(node.id)} aria-current={index === selectedRepliesPath.length - 1 ? 'page' : undefined}>
+              {node.author || (index === 0 ? 'Question' : 'Reply')}
+            </button>
+          </React.Fragment>
+        ))}
+      </nav>
+
+      <div className="replies-right-layout">
+        <aside className="replies-right-map" aria-label="Debate map">
+          <h2>Debate Map</h2>
+          <p>Choose a question or reply to explore its responses.</p>
+          <div className="replies-right-map-tree">
+            {filteredQuestions.map(question => renderDebateMapNode(question))}
+            {filteredQuestions.length === 0 && (
+              <p className="replies-right-empty">
+                {debateData.questions.length === 0 ? 'No questions yet.' : 'No matching questions.'}
+              </p>
+            )}
+          </div>
+        </aside>
+
+        <section className="replies-right-selected" aria-label="Selected post">
+          <div className="replies-right-panel-heading">
+            <h2>{selectedRepliesNode ? (selectedRepliesPath.length === 1 ? 'Question' : 'Selected Reply') : 'Question'}</h2>
+            {selectedRepliesNode && (
+              <span>Depth {selectedRepliesPath.length - 1}</span>
+            )}
+          </div>
+          {selectedRepliesNode ? (
+            renderCardForNode(
+              selectedRepliesNode,
+              selectedRepliesPath.length - 1,
+              !!(selectedSearchInfo && (
+                (selectedRepliesPath.length === 1 && selectedSearchInfo.questionMatch) ||
+                selectedSearchInfo.matchingReplyIds?.has(selectedRepliesNode.id)
+              )),
+              selectedSearchInfo
+            )
+          ) : (
+            <div className="replies-right-empty">
+              {trimmedFilter ? 'No debates found matching this search.' : 'No questions yet. Add one below to start a debate.'}
+            </div>
+          )}
+
+          <div className="replies-right-sibling-controls">
+            <button
+              type="button"
+              onClick={() => setSelectedRepliesNodeId(selectedSiblings[selectedSiblingIndex - 1]?.id)}
+              disabled={selectedSiblingIndex <= 0}
+              data-testid="replies-right-previous"
+            >
+              ← Previous
+            </button>
+            <span>{selectedSiblingIndex >= 0 ? `${selectedSiblingIndex + 1} of ${selectedSiblings.length}` : 'No selection'}</span>
+            <button
+              type="button"
+              onClick={() => setSelectedRepliesNodeId(selectedSiblings[selectedSiblingIndex + 1]?.id)}
+              disabled={selectedSiblingIndex < 0 || selectedSiblingIndex >= selectedSiblings.length - 1}
+              data-testid="replies-right-next"
+            >
+              Next →
+            </button>
+          </div>
+        </section>
+
+        <section className="replies-right-replies" aria-label="Replies">
+          <h2>{selectedRepliesPath.length > 1 ? 'Counter Replies' : 'Replies'}</h2>
+          {selectedRepliesNode && visibleSelectedReplies.length > 0 ? (
+            visibleSelectedReplies.map(reply => (
+              <article className="replies-right-reply" key={reply.id} data-testid={`replies-right-reply-${reply.id}`}>
+                <button type="button" className="replies-right-reply-select" onClick={() => setSelectedRepliesNodeId(reply.id)}>
+                  Explore {reply.author || 'reply'} <span>→</span>
+                </button>
+                {renderCardForNode(
+                  reply,
+                  selectedRepliesPath.length,
+                  !!selectedSearchInfo?.matchingReplyIds?.has(reply.id),
+                  selectedSearchInfo
+                )}
+              </article>
+            ))
+          ) : (
+            <p className="replies-right-empty">
+              {selectedRepliesNode
+                ? (trimmedFilter ? 'No matching replies under this post.' : 'No replies under this post yet.')
+                : 'Select a question to view its replies.'}
+            </p>
+          )}
+        </section>
+      </div>
+
+      {selectedRepliesNode && (
+        <div className="replies-right-depth" aria-label={`Depth ${selectedRepliesPath.length - 1}`}>
+          {Array.from({ length: Math.max(5, selectedRepliesPath.length) }, (_, index) => (
+            <span key={index} className={index < selectedRepliesPath.length ? 'active' : ''} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   /**
    * Board content - either show questions or empty state
    */
@@ -1653,13 +2126,23 @@ const App = ({ topic, timestamp }) => {
         </div>
 
         {/* Column headers showing left and right labels */}
-        <div className="columns-header" style={{ marginBottom: '8px' }}>
-          <div className="header-left" data-testid="left-column-header">{leftLabel}</div>
-          <div className="header-right" data-testid="right-column-header">{rightLabel}</div>
-        </div>
+        {debateView === 'face-to-face' && (
+          <div className="columns-header" style={{ marginBottom: '8px' }}>
+            <div className="header-left" data-testid="left-column-header">{leftLabel}</div>
+            <div className="header-right" data-testid="right-column-header">{rightLabel}</div>
+          </div>
+        )}
 
         {/* Main debate board - hide while loading */}
-        {!loading && <div id="board" data-testid="debate-board">{boardContent}</div>}
+        {!loading && (
+          debateView === 'answers-right'
+            ? repliesOnRightContent
+            : debateView === 'tree'
+              ? debateTreeContent
+              : debateView === 'tree-graph'
+                ? treeGraphContent
+              : <div id="board" data-testid="debate-board">{boardContent}</div>
+        )}
 
         {/* Form to add new question */}
         <div className="add-question" data-testid="add-question-section">
