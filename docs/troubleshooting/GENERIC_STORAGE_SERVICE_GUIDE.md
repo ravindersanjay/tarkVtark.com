@@ -99,7 +99,7 @@ file:
 
 supabase:
   url: ${SUPABASE_URL:}
-  service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+  secret-key: ${SUPABASE_SECRET_KEY:}
   storage-bucket: ${SUPABASE_STORAGE_BUCKET:attachments}
 ```
 
@@ -143,7 +143,7 @@ FILE_PROVIDER=local
 ```env
 FILE_PROVIDER=supabase
 SUPABASE_URL=https://jhqlijxwinzsgqgjzhwu.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+SUPABASE_SECRET_KEY=sb_secret_your_secret_key
 SUPABASE_STORAGE_BUCKET=attachments
 ```
 
@@ -190,7 +190,7 @@ mvn spring-boot:run -D"spring-boot.run.profiles=dev"
 # .env.dev
 FILE_PROVIDER=supabase
 SUPABASE_URL=https://jhqlijxwinzsgqgjzhwu.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGci...
+SUPABASE_SECRET_KEY=sb_secret_your_secret_key
 
 # Run
 Copy-Item .env.dev .env
@@ -407,8 +407,8 @@ mvn spring-boot:run -D"spring-boot.run.profiles=dev"
 ### Issue: Supabase upload fails with 401 Unauthorized
 
 **Solution:**
-- Verify `SUPABASE_SERVICE_ROLE_KEY` is copied exactly
-- Keys are case-sensitive and long
+- Verify `SUPABASE_SECRET_KEY` is present and copied exactly
+- Secret API keys are case-sensitive
 - Restart backend to reload new key value
 
 ---

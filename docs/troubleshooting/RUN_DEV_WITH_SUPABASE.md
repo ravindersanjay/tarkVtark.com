@@ -43,7 +43,7 @@ mvn spring-boot:run -D"spring-boot.run.profiles=dev"
 ```
 FILE_PROVIDER=supabase
 SUPABASE_URL=https://jhqlijxwinzsgqgjzhwu.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+SUPABASE_SECRET_KEY=sb_secret_your_secret_key
 SUPABASE_STORAGE_BUCKET=attachments
 FILE_BASE_URL=http://localhost:8080
 ```
@@ -61,7 +61,7 @@ file:
 
 supabase:
   url: ${SUPABASE_URL:}
-  service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+  secret-key: ${SUPABASE_SECRET_KEY:}
   storage-bucket: ${SUPABASE_STORAGE_BUCKET:attachments}
 ```
 
@@ -183,7 +183,7 @@ Check backend logs for error details:
 ```
 
 **Common causes:**
-- SUPABASE_SERVICE_ROLE_KEY is missing or invalid
+- SUPABASE_SECRET_KEY is missing or invalid
 - SUPABASE_URL is incorrect
 - Bucket name doesn't exist or is misspelled
 

@@ -47,7 +47,7 @@ file:
 # =====================================================================
 supabase:
   url: ${SUPABASE_URL:}
-  service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+  secret-key: ${SUPABASE_SECRET_KEY:}
   storage-bucket: ${SUPABASE_STORAGE_BUCKET:attachments}
 
 # AWS S3 Configuration (for development - if needed)

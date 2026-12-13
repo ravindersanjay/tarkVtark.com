@@ -33,7 +33,7 @@ FILE_BASE_URL=http://localhost:8080
 ```env
 FILE_PROVIDER=supabase
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGci...
+SUPABASE_SECRET_KEY=sb_secret_your_secret_key
 SUPABASE_STORAGE_BUCKET=attachments
 ```
 **Files stored in:** Supabase Storage REST API  
@@ -180,7 +180,7 @@ Check error messages. Usually in Java service files.
 ### Q: Can't upload to Supabase / 401 error
 
 A: Check credentials:
-1. Verify `SUPABASE_SERVICE_ROLE_KEY` is complete (should start with `eyJ`)
+1. Verify `SUPABASE_SECRET_KEY` is present and valid
 2. Verify `SUPABASE_URL` is correct
 3. Verify bucket name is `attachments`
 4. Restart backend

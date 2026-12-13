@@ -4,7 +4,7 @@
 
 ```
 URL:                https://jhqlijxwinzsgqgjzhwu.supabase.co
-Service Role Key:   eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxpanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk
+Service Role Key:   [REDACTED_ROTATED_SUPABASE_KEY]
 Bucket Name:        attachments
 Bucket Type:        PUBLIC
 Environment:        Development & Production
@@ -41,7 +41,7 @@ Environment:        Development & Production
 cd D:\temp\tarkVtark.com\backend
 $env:FILE_PROVIDER = "supabase"
 $env:SUPABASE_URL = "https://jhqlijxwinzsgqgjzhwu.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxpanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk"
+$env:SUPABASE_SERVICE_ROLE_KEY = "[REDACTED_ROTATED_SUPABASE_KEY]"
 $env:SUPABASE_STORAGE_BUCKET = "attachments"
 mvn spring-boot:run
 ```

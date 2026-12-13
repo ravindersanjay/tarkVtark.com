@@ -35,7 +35,7 @@ public class DebateApplication {
         //
         // For Supabase:
         // SUPABASE_URL=https://xxx.supabase.co
-        // SUPABASE_SERVICE_ROLE_KEY=eyJhbGci...
+        // SUPABASE_SECRET_KEY=sb_secret_...
         // SUPABASE_STORAGE_BUCKET=attachments
         try {
             // Load in order: base .env.dev → .env → .env.local
@@ -73,9 +73,9 @@ public class DebateApplication {
             mapIfPresent(dev, "SUPABASE_URL", "supabase.url");
             mapIfPresent(base, "SUPABASE_URL", "supabase.url");
             mapIfPresent(local, "SUPABASE_URL", "supabase.url");
-            mapIfPresent(dev, "SUPABASE_SERVICE_ROLE_KEY", "supabase.service-role-key");
-            mapIfPresent(base, "SUPABASE_SERVICE_ROLE_KEY", "supabase.service-role-key");
-            mapIfPresent(local, "SUPABASE_SERVICE_ROLE_KEY", "supabase.service-role-key");
+            mapIfPresent(dev, "SUPABASE_SECRET_KEY", "supabase.secret-key");
+            mapIfPresent(base, "SUPABASE_SECRET_KEY", "supabase.secret-key");
+            mapIfPresent(local, "SUPABASE_SECRET_KEY", "supabase.secret-key");
             mapIfPresent(dev, "SUPABASE_STORAGE_BUCKET", "supabase.storage-bucket");
             mapIfPresent(base, "SUPABASE_STORAGE_BUCKET", "supabase.storage-bucket");
             mapIfPresent(local, "SUPABASE_STORAGE_BUCKET", "supabase.storage-bucket");

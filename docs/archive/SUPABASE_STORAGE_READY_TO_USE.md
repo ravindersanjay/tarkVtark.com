@@ -84,7 +84,7 @@ Choose one option:
    ```
    FILE_PROVIDER=supabase
    SUPABASE_URL=https://jhqlijxwinzsgqgjzhwu.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxwanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk
+   SUPABASE_SERVICE_ROLE_KEY=[REDACTED_ROTATED_SUPABASE_KEY]
    SUPABASE_STORAGE_BUCKET=attachments
    ```
 4. Click **Run**
@@ -283,7 +283,7 @@ Benefit: Files persist forever, available globally
 cd D:\temp\tarkVtark.com\backend
 $env:FILE_PROVIDER = "supabase"
 $env:SUPABASE_URL = "https://jhqlijxwinzsgqgjzhwu.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxwanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk"
+$env:SUPABASE_SERVICE_ROLE_KEY = "[REDACTED_ROTATED_SUPABASE_KEY]"
 $env:SUPABASE_STORAGE_BUCKET = "attachments"
 mvn spring-boot:run
 ```

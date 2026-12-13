@@ -241,7 +241,7 @@ mvn spring-boot:run
 | Getting "local" provider | Copy `.env.dev` to `.env` and restart backend |
 | Changes in `.env.dev` not taking effect | Restart backend after copying to `.env` |
 | "Could not load .env files" in logs | Verify `.env` exists in `backend` directory |
-| Supabase upload fails with 401 | Check SUPABASE_SERVICE_ROLE_KEY is correct |
+| Supabase upload fails with 401 | Check SUPABASE_SECRET_KEY is correct |
 | Backend won't start | Check that `backend` is the working directory |
 
 ---

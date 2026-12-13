@@ -22,7 +22,7 @@ import java.util.UUID;
  * - Uploads using POST /storage/v1/object/{bucket} with multipart/form-data
  * - Deletes using DELETE /storage/v1/object/{bucket}/{path}
  * <p>
- * Requires server-side (service_role) key in configuration: `supabase.service-role-key`.
+ * Requires a server-side secret API key in configuration: `supabase.secret-key`.
  */
 @Service
 @ConditionalOnProperty(name = "file.provider", havingValue = "supabase")
@@ -33,11 +33,8 @@ public class SupabaseFileStorageService implements FileStorageService {
     @Value("${supabase.url:}")
     private String supabaseUrl;
 
-    @Value("${supabase.service-role-key:}")
-    private String serviceRoleKey;
-
-    @Value("${supabase.anon-key:}")
-    private String anonKey;
+    @Value("${supabase.secret-key:}")
+    private String secretKey;
 
     @Value("${supabase.storage-bucket:attachments}")
     private String bucket;
@@ -46,10 +43,8 @@ public class SupabaseFileStorageService implements FileStorageService {
 
     @Override
     public String uploadFile(MultipartFile file, String folder) throws IOException {
-        // Use anon key if available, otherwise fall back to service role key
-        String apiKey = (anonKey != null && !anonKey.isBlank()) ? anonKey : serviceRoleKey;
-        if (supabaseUrl == null || supabaseUrl.isBlank() || apiKey == null || apiKey.isBlank()) {
-            throw new IOException("Supabase storage is not configured (supabase.url or supabase.anon-key/supabase.service-role-key missing)");
+        if (supabaseUrl == null || supabaseUrl.isBlank() || secretKey == null || secretKey.isBlank()) {
+            throw new IOException("Supabase storage is not configured (supabase.url or supabase.secret-key missing)");
         }
 
         String originalFilename = file.getOriginalFilename();
@@ -89,9 +84,7 @@ public class SupabaseFileStorageService implements FileStorageService {
 
         HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(uploadUrl))
-                .header("Authorization", "Bearer " + apiKey)
-                // Supabase also accepts the key via the "apikey" header; include both to be safe
-                .header("apikey", apiKey)
+                .header("apikey", secretKey)
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body));
 
@@ -101,9 +94,6 @@ public class SupabaseFileStorageService implements FileStorageService {
         logger.info("Ravinder Supabase upload request details:");
         logger.info("  URL: {}", uploadUrl);
         logger.info("  Method: POST");
-        logger.info("  Using key type: {}", (anonKey != null && !anonKey.isBlank()) ? "anon" : "service_role");
-        logger.info("  Authorization header: Bearer {}", apiKey);
-        logger.info("  apikey header: {}", apiKey);
         logger.info("  Content-Type: multipart/form-data; boundary={}", boundary);
         logger.info("  Body size: {} bytes", body.length);
         logger.info("  Filename in path: {}", path);
@@ -130,8 +120,7 @@ public class SupabaseFileStorageService implements FileStorageService {
                         try {
                             HttpRequest altReq = HttpRequest.newBuilder()
                                     .uri(URI.create(alt))
-                                    .header("Authorization", "Bearer " + serviceRoleKey)
-                                    .header("apikey", serviceRoleKey)
+                                    .header("apikey", secretKey)
                                     .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                                     .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                                     .build();
@@ -161,8 +150,8 @@ public class SupabaseFileStorageService implements FileStorageService {
 
     @Override
     public void deleteFile(String fileUrl) throws IOException {
-        if (supabaseUrl == null || supabaseUrl.isBlank() || serviceRoleKey == null || serviceRoleKey.isBlank()) {
-            throw new IOException("Supabase storage is not configured (supabase.url or supabase.service-role-key missing)");
+        if (supabaseUrl == null || supabaseUrl.isBlank() || secretKey == null || secretKey.isBlank()) {
+            throw new IOException("Supabase storage is not configured (supabase.url or supabase.secret-key missing)");
         }
 
         // Determine object path from fileUrl. Accept either a public URL or a stored key/path.
@@ -197,7 +186,7 @@ public class SupabaseFileStorageService implements FileStorageService {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(deleteUrl))
-                .header("Authorization", "Bearer " + serviceRoleKey)
+                .header("apikey", secretKey)
                 .DELETE()
                 .build();
 

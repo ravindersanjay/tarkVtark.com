@@ -78,8 +78,7 @@ aws:
 # Supabase Storage Configuration (used when file.provider=supabase)
 supabase:
   url: ${SUPABASE_URL:}
-  service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
-  anon-key: ${SUPABASE_ANON_KEY:}
+  secret-key: ${SUPABASE_SECRET_KEY:}
   storage-bucket: ${SUPABASE_STORAGE_BUCKET:attachments}
 
 # Admin User Configuration - Loaded from environment variables

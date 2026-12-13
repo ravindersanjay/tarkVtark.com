@@ -81,7 +81,7 @@ PS D:\tarkVtark.com\backend>  mvn spring-boot:run -D"spring-boot.run.profiles=de
 
 ----------SUPABASE configuration__________________
 login to supabase
-login using chatgpt using ravindersanjay@gmail.com
+login using github using ravindersanjay@gmail.com
 select "debatemanch.dev"
 
 

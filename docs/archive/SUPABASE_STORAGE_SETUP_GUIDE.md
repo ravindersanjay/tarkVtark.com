@@ -59,7 +59,7 @@ Your `.backend/.env.dev` should have these values (already configured):
 ```env
 FILE_PROVIDER=supabase
 SUPABASE_URL=https://jhqlijxwinzsgqgjzhwu.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxpanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk
+SUPABASE_SERVICE_ROLE_KEY=[REDACTED_ROTATED_SUPABASE_KEY]
 SUPABASE_STORAGE_BUCKET=attachments
 ```
 
@@ -78,7 +78,7 @@ SUPABASE_STORAGE_BUCKET=attachments
    ```
    FILE_PROVIDER=supabase
    SUPABASE_URL=https://jhqlijxwinzsgqgjzhwu.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxpanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk
+   SUPABASE_SERVICE_ROLE_KEY=[REDACTED_ROTATED_SUPABASE_KEY]
    SUPABASE_STORAGE_BUCKET=attachments
    ```
 5. Click **Run** to start the backend
@@ -91,7 +91,7 @@ cd D:\temp\tarkVtark.com\backend
 # Set environment variables
 $env:FILE_PROVIDER = "supabase"
 $env:SUPABASE_URL = "https://jhqlijxwinzsgqgjzhwu.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocWxpanh3aW56c2dxZ2p6aHd1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzUyNTEwOCwiZXhwIjoyMDk5MTAxMTA4fQ.kRiOhIgpVEFzat80ibb1qG3ck4iDkNGphPIauZx-RIk"
+$env:SUPABASE_SERVICE_ROLE_KEY = "[REDACTED_ROTATED_SUPABASE_KEY]"
 $env:SUPABASE_STORAGE_BUCKET = "attachments"
 
 # Or load from .env.dev
