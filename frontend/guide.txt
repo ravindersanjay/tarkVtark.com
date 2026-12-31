@@ -1,1 +1,3 @@
 D:\debate-app\debate-frontend>npm run dev
+
+D:\debate-app\debate-backend> mvn spring-boot:run

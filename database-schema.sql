@@ -10,6 +10,7 @@ DROP TABLE IF EXISTS questions CASCADE;
 DROP TABLE IF EXISTS debate_topics CASCADE;
 DROP TABLE IF EXISTS admin_users CASCADE;
 DROP TABLE IF EXISTS contact_messages CASCADE;
+DROP TABLE IF EXISTS observability_events CASCADE;
 
 -- ================================================
 -- TABLE: debate_topics
@@ -94,6 +95,25 @@ CREATE TABLE contact_messages (
 );
 
 -- ================================================
+-- TABLE: observability_events
+-- ================================================
+CREATE TABLE observability_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    correlation_id VARCHAR(36) NOT NULL,
+    method VARCHAR(10) NOT NULL,
+    path VARCHAR(500) NOT NULL,
+    status_code INTEGER NOT NULL,
+    duration_ms BIGINT NOT NULL,
+    severity VARCHAR(20) NOT NULL,
+    category VARCHAR(40) NOT NULL,
+    actor VARCHAR(100),
+    client_ip VARCHAR(64),
+    user_agent VARCHAR(255),
+    error_summary VARCHAR(500),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ================================================
 -- INDEXES
 -- ================================================
 CREATE INDEX idx_questions_debate_topic ON questions(debate_topic_id);
@@ -104,6 +124,10 @@ CREATE INDEX idx_replies_parent ON replies(parent_reply_id);
 CREATE INDEX idx_replies_created_at ON replies(created_at DESC);
 CREATE INDEX idx_replies_unique_id ON replies(unique_id);
 CREATE INDEX idx_debate_topics_active ON debate_topics(is_active);
+CREATE INDEX idx_observability_created_at ON observability_events(created_at DESC);
+CREATE INDEX idx_observability_correlation ON observability_events(correlation_id);
+CREATE INDEX idx_observability_severity ON observability_events(severity);
+CREATE INDEX idx_observability_category ON observability_events(category);
 
 -- ================================================
 -- TABLE: guidelines
