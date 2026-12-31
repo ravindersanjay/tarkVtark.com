@@ -49,5 +49,10 @@ logging:
     org.hibernate.SQL: DEBUG
 
 ai:
+  provider: ${AI_PROVIDER:gemini}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    chat-model: ${GEMINI_CHAT_MODEL:gemini-2.5-flash-lite}
+    embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
   ollama:
     enabled: ${OLLAMA_ENABLED:false}
