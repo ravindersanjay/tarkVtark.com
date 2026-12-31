@@ -585,6 +585,15 @@ const repliesAPI = {
 // =====================================================================
 
 const adminAPI = {
+  getObservabilityEvents: async (filters = {}) => {
+    const params = new URLSearchParams();
+    params.set('page', String(filters.page ?? 0));
+    params.set('size', String(filters.size ?? 100));
+    if (filters.severity) params.set('severity', filters.severity);
+    if (filters.category) params.set('category', filters.category);
+    return apiFetch(`/admin/observability/events?${params.toString()}`);
+  },
+  getObservabilitySummary: async () => apiFetch('/admin/observability/summary'),
   /**
    * Get guidelines content
    * @returns {Promise<Array>} Array of guideline strings

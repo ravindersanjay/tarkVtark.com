@@ -21,7 +21,8 @@ const AdminDashboard = ({ onLogout, onBackToSite, initialSection = 'debate' }) =
       'reports': 'reports',
       'faq': 'faq',
       'guidelines': 'guidelines',
-      'messages': 'messages'
+      'messages': 'messages',
+      'observability': 'observability'
     };
     return sectionToTab[initialSection] || 'debates';
   });
@@ -34,6 +35,12 @@ const AdminDashboard = ({ onLogout, onBackToSite, initialSection = 'debate' }) =
   const [isLoading, setIsLoading] = useState(false);
   const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState(null);
+  const [observabilityEvents, setObservabilityEvents] = useState([]);
+  const [observabilitySummary, setObservabilitySummary] = useState(null);
+  const [observabilityLoading, setObservabilityLoading] = useState(false);
+  const [observabilitySeverity, setObservabilitySeverity] = useState('');
+  const [observabilityCategory, setObservabilityCategory] = useState('');
+  const [observabilityError, setObservabilityError] = useState('');
 
   // Edit states
   const [editingTopic, setEditingTopic] = useState(null);
@@ -59,10 +66,35 @@ const AdminDashboard = ({ onLogout, onBackToSite, initialSection = 'debate' }) =
       'reports': 'reports',
       'faq': 'faq',
       'guidelines': 'guidelines',
-      'messages': 'messages'
+      'messages': 'messages',
+      'observability': 'observability'
     };
     const section = tabToSection[activeTab] || 'debate';
     window.history.replaceState({}, '', `/admin/${section}`);
+  }, [activeTab]);
+
+  const loadObservability = async (severity = observabilitySeverity, category = observabilityCategory) => {
+    setObservabilityLoading(true);
+    setObservabilityError('');
+    try {
+      const [events, summary] = await Promise.all([
+        adminAPI.getObservabilityEvents({ severity, category, size: 100 }),
+        adminAPI.getObservabilitySummary()
+      ]);
+      setObservabilityEvents(events.content || []);
+      setObservabilitySummary(summary);
+    } catch (err) {
+      setObservabilityError(err.responseData?.message || err.message || 'Failed to load observability events');
+    } finally {
+      setObservabilityLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'observability') return;
+    loadObservability();
+    const intervalId = window.setInterval(() => loadObservability(), 30000);
+    return () => window.clearInterval(intervalId);
   }, [activeTab]);
 
   // Load analytics data when switching to analytics tab
@@ -832,10 +864,130 @@ const AdminDashboard = ({ onLogout, onBackToSite, initialSection = 'debate' }) =
         >
           Messages ({messages.length})
         </button>
+        <button
+          className={`admin-tab ${activeTab === 'observability' ? 'active' : ''}`}
+          onClick={() => setActiveTab('observability')}
+          data-testid="admin-observability-tab"
+        >
+          Observability
+        </button>
       </div>
 
       {/* Content */}
       <div className="admin-content">
+        {activeTab === 'observability' && (
+          <div className="admin-section" data-testid="observability-section">
+            <h2>Observability</h2>
+            <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+              <button className="btn" onClick={() => loadObservability()} disabled={observabilityLoading}>
+                {observabilityLoading ? 'Refreshing...' : 'Refresh'}
+              </button>
+              <select
+                value={observabilitySeverity}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setObservabilitySeverity(value);
+                  loadObservability(value, observabilityCategory);
+                }}
+                aria-label="Filter by severity"
+              >
+                <option value="">All severities</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="ERROR">ERROR</option>
+              </select>
+              <select
+                value={observabilityCategory}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setObservabilityCategory(value);
+                  loadObservability(observabilitySeverity, value);
+                }}
+                aria-label="Filter by category"
+              >
+                <option value="">All categories</option>
+                <option value="READ">READ</option>
+                <option value="WRITE">WRITE</option>
+                <option value="AUTH">AUTH</option>
+                <option value="ADMIN">ADMIN</option>
+                <option value="AI">AI</option>
+                <option value="CLIENT_ERROR">CLIENT_ERROR</option>
+                <option value="SERVER_ERROR">SERVER_ERROR</option>
+              </select>
+              <button
+                className="btn"
+                onClick={() => {
+                  const rows = [
+                    ['Time', 'Correlation ID', 'Severity', 'Category', 'Method', 'Path', 'Status', 'Duration ms', 'Actor', 'Client IP'],
+                    ...observabilityEvents.map(event => [
+                      event.createdAt,
+                      event.correlationId,
+                      event.severity,
+                      event.category,
+                      event.method,
+                      event.path,
+                      event.statusCode,
+                      event.durationMs,
+                      event.actor,
+                      event.clientIp
+                    ])
+                  ];
+                  const csv = rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
+                  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = `observability-events-${new Date().toISOString().slice(0, 10)}.csv`;
+                  link.click();
+                  URL.revokeObjectURL(url);
+                }}
+                disabled={observabilityEvents.length === 0}
+              >
+                Export CSV
+              </button>
+            </div>
+
+            {observabilitySummary && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+                <div className="admin-item"><strong>Total:</strong>&nbsp;{observabilitySummary.totalEvents}</div>
+                <div className="admin-item"><strong>Warnings:</strong>&nbsp;{observabilitySummary.warnings}</div>
+                <div className="admin-item"><strong>Errors:</strong>&nbsp;{observabilitySummary.errors}</div>
+                <div className="admin-item"><strong>HTTP 5xx:</strong>&nbsp;{observabilitySummary.serverFailures}</div>
+              </div>
+            )}
+
+            {observabilityError && <p style={{ color: '#b91c1c' }}>{observabilityError}</p>}
+            {observabilityEvents.length === 0 && !observabilityLoading && (
+              <p className="empty-state">No observability events found.</p>
+            )}
+            {observabilityEvents.length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
+                    <tr>
+                      {['Time', 'Correlation ID', 'Severity', 'Category', 'Request', 'Status', 'Duration', 'Actor'].map(header => (
+                        <th key={header} style={{ textAlign: 'left', borderBottom: '1px solid #e5e7eb', padding: '8px' }}>{header}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {observabilityEvents.map(event => (
+                      <tr key={event.id}>
+                        <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{new Date(event.createdAt).toLocaleString()}</td>
+                        <td style={{ padding: '8px', fontFamily: 'monospace' }} title={event.correlationId}>{event.correlationId}</td>
+                        <td style={{ padding: '8px', color: event.severity === 'ERROR' ? '#b91c1c' : event.severity === 'WARN' ? '#b45309' : '#166534' }}>{event.severity}</td>
+                        <td style={{ padding: '8px' }}>{event.category}</td>
+                        <td style={{ padding: '8px' }}><strong>{event.method}</strong> {event.path}</td>
+                        <td style={{ padding: '8px' }}>{event.statusCode}</td>
+                        <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{event.durationMs} ms</td>
+                        <td style={{ padding: '8px' }}>{event.actor}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
         {/* Debates Tab */}
         {activeTab === 'debates' && (
           <div className="admin-section">
