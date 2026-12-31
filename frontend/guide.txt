@@ -1,3 +1,10 @@
 D:\debate-app\debate-frontend>npm run dev
-
 D:\debate-app\debate-backend> mvn spring-boot:run
+
+----------------------------------------------------------------------
+
+https://supabase.com/dashboard/project/jhqlijxwinzsgqgjzhwu/settings/api-keys/legacy
+supabase login >> debatemanch.dev >> main >> api keys >> anon public key  and service_role secret
+
+---------------------------------------------------------------------
+
